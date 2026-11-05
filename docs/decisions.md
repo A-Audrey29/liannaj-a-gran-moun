@@ -3,6 +3,44 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-11-30 — Droit de rétractation : bouton en ligne, prorata, demande expresse
+
+**Contexte.** Depuis le 19/06/2026, tout contrat conclu en ligne doit offrir
+une fonction de rétractation en ligne (Code conso L221-21, D221-5, décret
+n° 2026-3) : bouton « Renoncer au contrat ici », déclaration (nom, prénom,
+contrat, e-mail), bouton « Confirmer la rétractation », accusé de réception
+daté sur support durable. Un e-mail seul ne suffit plus. Sans information
+correcte à l'achat, le délai passe à 12 mois + 14 jours (L221-20).
+
+**Décision.**
+- 14 jours pour tout achat en ligne, alors que l'exception L221-28 12°
+  (loisirs à date déterminée) aurait pu être discutée : choix de FEVES.
+- Délai calculé selon L221-19 (lendemain de l'achat, fin du dernier jour
+  heure de Guadeloupe, report au jour ouvré si samedi/dimanche/férié GP) :
+  `shared/withdrawal.ts`. Vendredi saint compté par précaution (un jour de
+  trop est légal, un jour de moins ne l'est pas).
+- Remboursement L221-25 : crédits non utilisés au prix du forfait. Les
+  crédits les plus anciens sont réputés utilisés d'abord, donc
+  non utilisés = min(crédits achetés, solde). Un atelier prévu mais pas
+  réalisé compte comme non utilisé.
+- La demande expresse (« utiliser mes crédits tout de suite ») est une case
+  **obligatoire** pour acheter, jamais pré-cochée, horodatée dans
+  `PaymentRecord.earlyStartRequestedAt`. Alternative écartée : case
+  facultative — un acheteur pourrait faire ses ateliers puis tout se faire
+  rembourser (sans demande expresse, rien n'est dû). Risque assumé, à faire
+  valider par un juriste : si la demande était jugée non libre, FEVES
+  rembourserait tout, ce qui revient au cas de la case facultative.
+- Achat sans `earlyStartRequestedAt` (achats antérieurs) : remboursement
+  intégral.
+- Le bouton retire les crédits tout de suite ; le remboursement est fait à la
+  main par un admin dans Mollie (e-mail aux admins), sous 14 jours. Écrit le
+  2026-11-05 pour Stripe, porté sur Mollie le 2026-11-30 : la demande expresse
+  passe dans les `metadata` du paiement Mollie.
+- Paiements saisis hors ligne par l'admin : pas de bouton, rétractation par
+  écrit à FEVES.
+- Après 14 jours : crédits non remboursables, sans date d'expiration,
+  perdus à la suppression du compte (écrit dans les CGV).
+
 ## 2026-11-25 — Ajustement manuel des crédits par l'admin
 
 **Contexte.** Un remboursement se fait dans Mollie (ou par virement Qonto),

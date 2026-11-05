@@ -429,6 +429,20 @@ export const createPaymentSchema = z.object({
 
 export const checkoutSchema = z.object({
   offerId: z.string().min(1, "Offre requise"),
+  // "Use my credits before the end of the 14 days" (Code conso L221-25): the
+  // buyer's express request, ticked by hand (never pre-ticked) before paying.
+  // Required to buy: credits are meant to be used right away. The buyer keeps
+  // the right of withdrawal and only pays for workshops already held.
+  earlyStartRequested: z.literal(true, {
+    errorMap: () => ({ message: "Cochez la case pour pouvoir utiliser vos crédits tout de suite" }),
+  }),
+});
+
+/** Declaration sent by the "Renoncer au contrat ici" function (Code conso D221-5). */
+export const withdrawalRequestSchema = z.object({
+  firstName: z.string().trim().min(1, "Prénom requis").max(100),
+  lastName: z.string().trim().min(1, "Nom requis").max(100),
+  email: z.string().trim().email("Adresse e-mail invalide").max(200),
 });
 
 export const changePasswordSchema = z.object({

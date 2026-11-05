@@ -10,12 +10,19 @@ import { FREE_FIRST_MEETING_MAX_MINUTES } from "@shared/credits";
  * (articles L221-18 et suivants du Code de la consommation), même si
  * l'exception L221-28 12° (loisirs à date déterminée) aurait pu être discutée.
  * Depuis le 19/06/2026 (art. D221-5, décret n° 2026-3), un bouton en ligne
- * « Renoncer au contrat ici » est obligatoire : la rétractation par e-mail
- * seule ne suffit pas. Le bouton décrit ci-dessous doit exister dans l'app.
+ * « Renoncer au contrat ici » est obligatoire : client/src/components/
+ * withdrawal-section.tsx. Calcul du remboursement (L221-25) et délai
+ * (L221-19) : shared/withdrawal.ts — ce texte doit rester aligné dessus.
  * Les règles décrites ici doivent rester alignées sur le code : crédit
  * décompté quand l'atelier a eu lieu, annulation possible tant qu'il n'a pas
  * eu lieu.
  */
+// Worked example of the pro-rata refund, built from the real offers.
+const example = CREDIT_OFFERS.find((o) => o.credits > 2);
+const fmt = (n: number) => (Math.round(n * 100) / 100).toString().replace(".", ",");
+const exampleUnit = example ? fmt(example.priceEuros / example.credits) : "";
+const exampleRefund = example ? fmt(((example.credits - 2) * example.priceEuros) / example.credits) : "";
+
 export default function CGV() {
   return (
     <LegalPage title="Conditions générales de vente" lastUpdated="4 novembre 2026">
@@ -84,22 +91,46 @@ export default function CGV() {
 
       <LegalSection title="Droit de rétractation">
         <p>
-          Vous disposez de 14 jours à compter de votre achat pour changer
-          d'avis, sans avoir à vous justifier. Ce droit porte sur les crédits
-          non encore utilisés. Pour l'exercer, utilisez le bouton « Renoncer au
-          contrat ici » de votre espace, puis « Confirmer la rétractation » :
-          vous recevez un accusé de réception par e-mail. Vous pouvez aussi
-          envoyer à {ORGANIZATION_NAME} une déclaration claire, par exemple :
-        </p>
-        <p className="rounded-md border p-3 italic">
-          « Je soussigné(e) [nom, prénom], titulaire du compte [adresse e-mail],
-          notifie ma rétractation de l'achat de l'offre [nom de l'offre] du
-          [date]. Date et signature. »
+          Vous disposez de 14 jours pour renoncer à un achat fait en ligne, sans
+          avoir à vous justifier. Le délai commence le lendemain de l'achat ;
+          s'il se termine un samedi, un dimanche ou un jour férié, il est
+          prolongé jusqu'au jour ouvré suivant.
         </p>
         <p>
-          Nous vous remboursons les crédits non utilisés dans les 14 jours
-          suivant votre demande, par le même moyen de paiement que celui utilisé
-          pour l'achat.
+          Avant de payer, vous demandez expressément à pouvoir utiliser vos
+          crédits tout de suite, sans attendre la fin de ce délai (case à cocher
+          sur la page « Forfaits »). Si vous renoncez ensuite à votre achat, les
+          ateliers déjà réalisés restent dus, au prix de votre forfait
+          {example && (
+            <>
+              {" "}: par exemple, pour un pack de {example.credits} ateliers à{" "}
+              {example.priceEuros} € dont 2 ont été réalisés,{" "}
+              {example.credits - 2} × {exampleUnit} € = {exampleRefund} € vous sont
+              remboursés
+            </>
+          )}
+          . Les ateliers prévus mais pas encore réalisés sont remboursés.
+        </p>
+        <p>
+          Pour renoncer, utilisez le bouton « Renoncer au contrat ici » de la
+          page « Mes achats », indiquez vos nom, prénom et adresse e-mail, puis
+          cliquez sur « Confirmer la rétractation » : un accusé de réception
+          daté vous est envoyé par e-mail. Vous pouvez aussi nous envoyer le
+          formulaire ci-dessous, ou toute déclaration claire, à l'adresse
+          indiquée dans les mentions légales.
+        </p>
+        <p className="rounded-md border p-3 italic">
+          À l'attention de {ORGANIZATION_NAME}, {ORGANIZATION_LEGAL.address} :
+          je vous notifie par la présente ma rétractation du contrat portant sur
+          la prestation de services ci-dessous. Commandé le : … Nom du
+          consommateur : … Adresse du consommateur : … Signature du
+          consommateur (uniquement en cas d'envoi sur papier) : … Date : …
+        </p>
+        <p>
+          Nous vous remboursons dans les 14 jours suivant votre rétractation, par
+          le même moyen de paiement que celui utilisé pour l'achat. Les achats
+          enregistrés par l'équipe pour un règlement hors ligne se rétractent en
+          écrivant à {ORGANIZATION_NAME}.
         </p>
       </LegalSection>
 

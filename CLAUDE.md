@@ -136,6 +136,13 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   Sans prestataire (dev/QA), `POST /api/credits/checkout` répond 503 et le
   bouton affiche ce message. L'admin peut toujours saisir un paiement hors ligne
   (onglet Paiements). Détail dans `docs/decisions.md`.
+- **Rétractation** (obligatoire depuis le 19/06/2026, Code conso D221-5) :
+  bouton « Renoncer au contrat ici » dans « Mes achats » pendant 14 jours
+  (`shared/withdrawal.ts` = délai + calcul, source unique ; les CGV doivent
+  rester alignées). Remboursement des crédits non utilisés au prix du forfait,
+  intégral si l'achat n'a pas `earlyStartRequestedAt`. Case « utiliser mes
+  crédits tout de suite » obligatoire à l'achat, jamais pré-cochée. Détail
+  dans `docs/decisions.md`.
 - **Compte aidant** (`REFERENT_SENIOR`, appelé « aidant » dans l'interface) :
   l'aidant l'ouvre lui-même depuis le lien de validation de l'inscription du
   senior (`POST /api/validate` + champ `aidant`), avec l'adresse qui a reçu

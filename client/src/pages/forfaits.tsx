@@ -1,11 +1,14 @@
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
 import { ArrowLeft, LifeBuoy, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useAuth } from "@/hooks/use-auth";
 import { teamContactHref, useCheckout } from "@/components/credit-offers-card";
 import { CREDIT_OFFERS } from "@shared/credit-offers";
 import { canBuyCredits } from "@shared/credits";
 import { CONTACT_EMAIL, ORGANIZATION_NAME, PLATFORM_NAME } from "@shared/branding";
+import { WITHDRAWAL_PERIOD_DAYS } from "@shared/withdrawal";
 
 /**
  * "Acheter des ateliers": explains how buying works, then lets the buyer pay.
@@ -88,6 +91,9 @@ export default function Forfaits() {
   const { user } = useAuth();
   const [, setLocation] = useLocation();
   const checkout = useCheckout();
+  // Express request to use the credits before the end of the withdrawal
+  // period (Code conso L221-25). Never pre-ticked.
+  const [earlyStart, setEarlyStart] = useState(false);
 
   // Logged out: log in first. Senior or referent linked to a senior: buys
   // here. Any other account (junior, admin, teacher, referent without a linked
@@ -150,6 +156,38 @@ export default function Forfaits() {
           </div>
 
           <h2 className="text-2xl font-bold mb-4">Choisissez votre forfait</h2>
+
+          <div className="mb-6 rounded-2xl border-2 border-gray-300 bg-white p-5" data-testid="box-forfaits-retractation">
+            <p className="font-bold text-gray-900">Vous avez {WITHDRAWAL_PERIOD_DAYS} jours pour changer d'avis</p>
+            <p className="text-gray-800">
+              Après votre achat, vous pouvez y renoncer pendant {WITHDRAWAL_PERIOD_DAYS} jours, sans vous justifier,
+              avec le bouton « Renoncer au contrat ici » de la page « Mes achats ». Les crédits que vous n'avez pas
+              utilisés vous sont alors remboursés.
+            </p>
+            {canBuy && user && (
+              <div className="mt-4 flex items-start gap-3">
+                <Checkbox
+                  id="early-start"
+                  className="mt-1 h-6 w-6"
+                  checked={earlyStart}
+                  onCheckedChange={(checked) => setEarlyStart(checked === true)}
+                  data-testid="checkbox-forfaits-early-start"
+                />
+                <label htmlFor="early-start" className="cursor-pointer text-gray-900">
+                  Je demande à pouvoir utiliser mes crédits tout de suite, sans attendre la fin du délai de{" "}
+                  {WITHDRAWAL_PERIOD_DAYS} jours. J'ai compris que si je renonce ensuite à mon achat, les ateliers déjà
+                  réalisés restent à payer, au prix de mon forfait, et que seuls les crédits non utilisés me seront
+                  remboursés.
+                </label>
+              </div>
+            )}
+            {canBuy && user && !earlyStart && (
+              <p className="mt-3 font-semibold text-gray-900" data-testid="text-forfaits-early-start-hint">
+                Cochez cette case pour pouvoir acheter.
+              </p>
+            )}
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
             {CREDIT_OFFERS.map((offer) => (
               <div
@@ -177,7 +215,7 @@ export default function Forfaits() {
                 {canBuy && user && (
                   <Button
                     className="mt-auto h-14 text-lg"
-                    disabled={checkout.isPending}
+                    disabled={checkout.isPending || !earlyStart}
                     onClick={() => checkout.mutate(offer.id)}
                     data-testid={`button-forfait-${offer.id}`}
                   >

@@ -10,6 +10,7 @@ import { Prisma } from "../generated/prisma/client.ts";
 import { COMPLETED_STATUSES } from "../shared/schema";
 import { FREE_FIRST_MEETING_MAX_MINUTES } from "../shared/credits";
 import { NPS_COOLDOWN_DAYS, NPS_SEGMENTS, type NpsSegment } from "../shared/nps";
+import { computeWithdrawal, isWithinWithdrawalPeriod, type WithdrawalComputation } from "../shared/withdrawal";
 import { effectiveWarnedAt, householdActivity, type HouseholdMember } from "../shared/inactivity";
 
 /** An inactive account with its household activity already resolved. */
@@ -83,6 +84,21 @@ export { FREE_FIRST_MEETING_MAX_MINUTES };
 const RESERVING_STATUSES = ["PROPOSED", "CONFIRMED"] as const;
 
 type CreditsDb = Prisma.TransactionClient | typeof prisma;
+
+export interface WithdrawablePurchase {
+  payment: PaymentRecord;
+  seniorId: string;
+  creditsBought: number;
+}
+
+export type WithdrawalResult =
+  | { status: "OK"; payment: PaymentRecord; seniorId: string; creditsBought: number; computation: WithdrawalComputation }
+  | { status: "NOT_FOUND" | "ALREADY_WITHDRAWN" | "EXPIRED" | "NOT_ONLINE" };
+
+/** The PURCHASE ledger entry tells which senior got the credits, and how many. */
+function purchaseEntry(payment: PaymentRecord & { creditLedgerEntries: CreditLedger[] }): CreditLedger | undefined {
+  return payment.creditLedgerEntries.find((e) => e.type === "PURCHASE");
+}
 
 /**
  * Is a meeting about to be created the single free meeting of its relation?
@@ -296,7 +312,16 @@ export interface IStorage {
   getAllRelations(): Promise<(Relation & { senior: User; junior: User })[]>;
   getAllRelationsByStatus(status: string): Promise<(Relation & { senior: User; junior: User })[]>;
   getRelationsAwaitingFirstMeeting(): Promise<(Relation & { senior: User; junior: User })[]>;
-  createPayment(data: { userId: string; amount: number; label: string; date?: Date; credits?: number; creditSeniorId?: string | null; triggeredById: string; externalPaymentId?: string | null }): Promise<PaymentRecord>;
+  createPayment(data: { userId: string; amount: number; label: string; date?: Date; credits?: number; creditSeniorId?: string | null; triggeredById: string; externalPaymentId?: string | null; earlyStartRequestedAt?: Date | null }): Promise<PaymentRecord>;
+  /** Online purchases of this buyer that can still be withdrawn (14 days, not withdrawn yet). */
+  getWithdrawablePurchases(userId: string, now?: Date): Promise<WithdrawablePurchase[]>;
+  /** "Renoncer au contrat ici": removes the unused credits and records the declaration, once. */
+  withdrawPurchase(
+    paymentId: string,
+    userId: string,
+    declaration: { firstName: string; lastName: string; email: string },
+    now?: Date
+  ): Promise<WithdrawalResult>;
   getPayments(): Promise<(PaymentRecord & { user: User })[]>;
   getPaymentByExternalId(externalPaymentId: string): Promise<PaymentRecord | null>;
   getCreditBalance(seniorId: string): Promise<number>;
@@ -1049,7 +1074,7 @@ class DatabaseStorage implements IStorage {
     });
   }
 
-  async createPayment(data: { userId: string; amount: number; label: string; date?: Date; credits?: number; creditSeniorId?: string | null; triggeredById: string; externalPaymentId?: string | null }): Promise<PaymentRecord> {
+  async createPayment(data: { userId: string; amount: number; label: string; date?: Date; credits?: number; creditSeniorId?: string | null; triggeredById: string; externalPaymentId?: string | null; earlyStartRequestedAt?: Date | null }): Promise<PaymentRecord> {
     return prisma.$transaction(async (tx) => {
       const payment = await tx.paymentRecord.create({
         data: {
@@ -1058,6 +1083,7 @@ class DatabaseStorage implements IStorage {
           label: data.label,
           date: data.date || new Date(),
           externalPaymentId: data.externalPaymentId ?? null,
+          earlyStartRequestedAt: data.earlyStartRequestedAt ?? null,
         },
       });
       // No subscription in Lyannaj (credits only): User.subscriptionActive is
@@ -1076,6 +1102,81 @@ class DatabaseStorage implements IStorage {
         });
       }
       return payment;
+    });
+  }
+
+  async getWithdrawablePurchases(userId: string, now: Date = new Date()): Promise<WithdrawablePurchase[]> {
+    // 14 days plus weekend/holiday extension stays well under 30 days.
+    const since = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    const payments = await prisma.paymentRecord.findMany({
+      where: { userId, externalPaymentId: { not: null }, withdrawnAt: null, date: { gte: since } },
+      include: { creditLedgerEntries: true },
+      orderBy: { date: "desc" },
+    });
+    const result: WithdrawablePurchase[] = [];
+    for (const { creditLedgerEntries, ...payment } of payments) {
+      const entry = purchaseEntry({ ...payment, creditLedgerEntries });
+      if (!entry || !isWithinWithdrawalPeriod(payment.date, now)) continue;
+      result.push({ payment, seniorId: entry.seniorId, creditsBought: entry.amount });
+    }
+    return result;
+  }
+
+  async withdrawPurchase(
+    paymentId: string,
+    userId: string,
+    declaration: { firstName: string; lastName: string; email: string },
+    now: Date = new Date()
+  ): Promise<WithdrawalResult> {
+    return prisma.$transaction(async (tx) => {
+      const found = await tx.paymentRecord.findFirst({
+        where: { id: paymentId, userId },
+        include: { creditLedgerEntries: true },
+      });
+      if (!found) return { status: "NOT_FOUND" as const };
+      const entry = purchaseEntry(found);
+      if (!found.externalPaymentId || !entry) return { status: "NOT_ONLINE" as const };
+      if (found.withdrawnAt) return { status: "ALREADY_WITHDRAWN" as const };
+      if (!isWithinWithdrawalPeriod(found.date, now)) return { status: "EXPIRED" as const };
+
+      // Same lock as credit consumption: the balance read below cannot move
+      // under us (a workshop completing at the same moment).
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`credits:${entry.seniorId}`}))`;
+      const { balance } = await computeCredits(tx, entry.seniorId);
+      const computation = computeWithdrawal({
+        creditsBought: entry.amount,
+        amountPaidEuros: found.amount,
+        currentBalance: balance,
+        earlyStartRequested: !!found.earlyStartRequestedAt,
+      });
+
+      // Conditional update: a second click or tab finds withdrawnAt already set.
+      const { count } = await tx.paymentRecord.updateMany({
+        where: { id: found.id, withdrawnAt: null },
+        data: {
+          withdrawnAt: now,
+          withdrawalName: `${declaration.firstName} ${declaration.lastName}`,
+          withdrawalEmail: declaration.email,
+          withdrawalCreditsRemoved: computation.creditsRemoved,
+          withdrawalRefundEuros: computation.refundEuros,
+        },
+      });
+      if (count === 0) return { status: "ALREADY_WITHDRAWN" as const };
+
+      if (computation.creditsRemoved > 0) {
+        await tx.creditLedger.create({
+          data: {
+            seniorId: entry.seniorId,
+            type: "ADJUSTMENT",
+            amount: -computation.creditsRemoved,
+            reason: `Rétractation (${found.label})`,
+            triggeredById: userId,
+            paymentRecordId: found.id,
+          },
+        });
+      }
+      const payment = await tx.paymentRecord.findUniqueOrThrow({ where: { id: found.id } });
+      return { status: "OK" as const, payment, seniorId: entry.seniorId, creditsBought: entry.amount, computation };
     });
   }
 

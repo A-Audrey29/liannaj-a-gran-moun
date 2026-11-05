@@ -1,4 +1,4 @@
-import { PLATFORM_NAME, PLATFORM_TAGLINE, PLATFORM_ATTRIBUTION } from "../../shared/branding";
+import { PLATFORM_NAME, PLATFORM_TAGLINE, PLATFORM_ATTRIBUTION, ORGANIZATION_NAME, ORGANIZATION_LEGAL, CONTACT_EMAIL } from "../../shared/branding";
 
 /**
  * Every value inserted into an email goes through this: names, comments and
@@ -253,14 +253,40 @@ export function getNegativeCreditBalanceEmailHtml(
   return emailWrapper(`Solde de crédits négatif - ${PLATFORM_NAME}`, body);
 }
 
+const P = 'style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;"';
+
+/**
+ * Model withdrawal form (annex to article R221-1 of the Code de la
+ * consommation), adapted to a service. Must accompany the purchase
+ * confirmation (L221-13).
+ */
+function withdrawalFormHtml(): string {
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;border:1px solid #d6c3ea;border-radius:6px;">
+      <tr>
+        <td style="padding:16px;color:#1f1f1f;font-size:14px;line-height:1.6;">
+          <p style="margin:0 0 8px;font-weight:600;">Formulaire de r&eacute;tractation</p>
+          <p style="margin:0 0 8px;">(Veuillez compl&eacute;ter et renvoyer le pr&eacute;sent formulaire uniquement si vous souhaitez vous r&eacute;tracter du contrat.)</p>
+          <p style="margin:0 0 8px;">&Agrave; l'attention de ${escapeHtml(ORGANIZATION_NAME)}, ${escapeHtml(ORGANIZATION_LEGAL.address)}, ${escapeHtml(CONTACT_EMAIL)}&nbsp;:</p>
+          <p style="margin:0 0 8px;">Je vous notifie par la pr&eacute;sente ma r&eacute;tractation du contrat portant sur la prestation de services ci-dessous&nbsp;:</p>
+          <p style="margin:0;">Command&eacute; le&nbsp;:<br />Nom du consommateur&nbsp;:<br />Adresse du consommateur&nbsp;:<br />Signature du consommateur (uniquement en cas de notification sur papier)&nbsp;:<br />Date&nbsp;:</p>
+        </td>
+      </tr>
+    </table>`;
+}
+
 export function getCreditPurchaseConfirmedEmailHtml(
   userName: string,
   offerLabel: string,
-  newBalance: number
+  newBalance: number,
+  withdrawal: { deadlineLabel: string; withdrawUrl: string; earlyStartRequested: boolean }
 ): string {
+  const costParagraph = withdrawal.earlyStartRequested
+    ? `Vous avez demand&eacute; &agrave; pouvoir utiliser vos cr&eacute;dits avant la fin de ce d&eacute;lai. Si vous vous r&eacute;tractez, les ateliers d&eacute;j&agrave; r&eacute;alis&eacute;s restent dus, au prix de votre forfait&nbsp;; les cr&eacute;dits non utilis&eacute;s vous sont rembours&eacute;s.`
+    : `Si vous vous r&eacute;tractez, la totalit&eacute; du prix vous est rembours&eacute;e.`;
   const body = `
-    <p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">Bonjour ${escapeHtml(userName)},</p>
-    <p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">
+    <p ${P}>Bonjour ${escapeHtml(userName)},</p>
+    <p ${P}>
       Votre achat <strong>${escapeHtml(offerLabel)}</strong> a &eacute;t&eacute; confirm&eacute;.
     </p>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;background-color:#f8f4fc;border-radius:6px;">
@@ -270,10 +296,50 @@ export function getCreditPurchaseConfirmedEmailHtml(
         </td>
       </tr>
     </table>
-    <p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">
+    <p ${P}>
+      <strong>Droit de r&eacute;tractation</strong>&nbsp;: vous pouvez renoncer &agrave; cet achat, sans avoir &agrave; vous justifier, jusqu'au <strong>${escapeHtml(withdrawal.deadlineLabel)}</strong> inclus.
+      Utilisez le bouton &laquo;&nbsp;Renoncer au contrat ici&nbsp;&raquo; de la page
+      <a href="${escapeHtml(withdrawal.withdrawUrl)}" target="_blank" style="color:#7c3aed;">Mes achats</a>,
+      ou renvoyez-nous le formulaire ci-dessous. ${costParagraph}
+      Le remboursement est fait sous 14 jours, par le m&ecirc;me moyen de paiement.
+    </p>
+    ${withdrawalFormHtml()}
+    <p ${P}>
       Merci de votre confiance !
     </p>`;
   return emailWrapper(`Confirmation d'achat - ${PLATFORM_NAME}`, body);
+}
+
+/** Acknowledgment of receipt of a withdrawal, on a durable medium (Code conso D221-5). */
+export function getWithdrawalReceiptEmailHtml(params: {
+  name: string;
+  email: string;
+  offerLabel: string;
+  purchaseDateLabel: string;
+  sentAtLabel: string;
+  creditsRemoved: number;
+  refundEuros: number;
+}): string {
+  const refund = params.refundEuros.toFixed(2).replace(".", ",");
+  const body = `
+    <p ${P}>Bonjour ${escapeHtml(params.name)},</p>
+    <p ${P}>Nous avons bien re&ccedil;u votre r&eacute;tractation. Voici le contenu de votre d&eacute;claration&nbsp;:</p>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 24px;background-color:#f8f4fc;border-radius:6px;">
+      <tr>
+        <td style="padding:16px;color:#1f1f1f;font-size:15px;line-height:1.7;">
+          Nom&nbsp;: <strong>${escapeHtml(params.name)}</strong><br />
+          Contrat&nbsp;: <strong>${escapeHtml(params.offerLabel)}</strong>, achet&eacute; le ${escapeHtml(params.purchaseDateLabel)}<br />
+          Adresse e-mail pour la r&eacute;ponse&nbsp;: ${escapeHtml(params.email)}<br />
+          Envoy&eacute;e le&nbsp;: <strong>${escapeHtml(params.sentAtLabel)}</strong> (heure de Guadeloupe)
+        </td>
+      </tr>
+    </table>
+    <p ${P}>
+      Cr&eacute;dits retir&eacute;s de votre solde&nbsp;: <strong>${params.creditsRemoved}</strong>.
+      Montant qui vous sera rembours&eacute;&nbsp;: <strong>${refund}&nbsp;&euro;</strong>, sous 14 jours, par le m&ecirc;me moyen de paiement.
+    </p>
+    <p ${P}>Conservez cet e-mail&nbsp;: il vaut accus&eacute; de r&eacute;ception.</p>`;
+  return emailWrapper(`Accusé de réception de votre rétractation - ${PLATFORM_NAME}`, body);
 }
 
 export function getFeedbackReminderEmailHtml(
