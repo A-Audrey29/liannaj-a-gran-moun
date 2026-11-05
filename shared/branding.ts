@@ -25,6 +25,21 @@ export const PLATFORM_FULL_NAME = `${PLATFORM_NAME} - ${PLATFORM_TAGLINE}`;
 /** Association porteuse du projet. Attribution uniquement. */
 export const ORGANIZATION_NAME = "FEVES";
 
+/**
+ * Identité légale de l'association, affichée dans les pages légales.
+ * Source : avis de situation SIRENE (Insee) du 21/10/2026.
+ */
+export const ORGANIZATION_LEGAL = {
+  fullName:
+    "Fédération des Espaces de Vie et Centres Sociaux de Guadeloupe et Saint-Martin",
+  legalForm: "association déclarée régie par la loi du 1er juillet 1901",
+  siren: "921 972 592",
+  rna: "W9G2016351",
+  // Établissement SIRET 921 972 592 00023 (avis SIRENE, confirmé le 2026-11-05).
+  address: "28 rue Léon Blum, 97111 Morne-à-l'Eau, Guadeloupe",
+  publicationDirector: "Françoise Gace, présidente",
+} as const;
+
 /** Ligne d'attribution, pour les pieds de page d'e-mail. */
 export const PLATFORM_ATTRIBUTION = `${PLATFORM_NAME} est une plateforme de l'association ${ORGANIZATION_NAME}.`;
 

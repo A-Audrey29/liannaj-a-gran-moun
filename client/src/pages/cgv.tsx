@@ -1,69 +1,138 @@
 import { LegalPage, LegalSection, ARediger } from "@/components/legal-page";
+import { PLATFORM_NAME, ORGANIZATION_NAME, ORGANIZATION_LEGAL } from "@shared/branding";
+import { CREDIT_OFFERS } from "@shared/credit-offers";
+import { FREE_FIRST_MEETING_MAX_MINUTES } from "@shared/credits";
 
 /**
  * Conditions générales de vente : achat de crédits d'ateliers.
  *
- * Page volontairement vierge : le contenu juridique est rédigé par
- * l'association, pas dans le code. Chaque bloc indique ce qui est attendu.
+ * Rétractation : FEVES accorde 14 jours sur les crédits non utilisés
+ * (articles L221-18 et suivants du Code de la consommation), même si
+ * l'exception L221-28 12° (loisirs à date déterminée) aurait pu être discutée.
+ * Depuis le 19/06/2026 (art. D221-5, décret n° 2026-3), un bouton en ligne
+ * « Renoncer au contrat ici » est obligatoire : la rétractation par e-mail
+ * seule ne suffit pas. Le bouton décrit ci-dessous doit exister dans l'app.
+ * Les règles décrites ici doivent rester alignées sur le code : crédit
+ * décompté quand l'atelier a eu lieu, annulation possible tant qu'il n'a pas
+ * eu lieu.
  */
 export default function CGV() {
   return (
-    <LegalPage title="Conditions générales de vente">
-      <LegalSection title="Objet">
-        <ARediger>
-          Objet des présentes conditions : vente de crédits donnant accès aux
-          ateliers de la plateforme, et identification du vendeur (association,
-          adresse, contact).
-        </ARediger>
+    <LegalPage title="Conditions générales de vente" lastUpdated="4 novembre 2026">
+      <LegalSection title="Vendeur et objet">
+        <p>
+          Les crédits d'ateliers de {PLATFORM_NAME} sont vendus par la{" "}
+          {ORGANIZATION_LEGAL.fullName} ({ORGANIZATION_NAME}),{" "}
+          {ORGANIZATION_LEGAL.legalForm}, {ORGANIZATION_LEGAL.address}, SIREN{" "}
+          {ORGANIZATION_LEGAL.siren}. Seuls les seniors et leurs aidants
+          achètent des crédits ; la plateforme reste gratuite pour les jeunes.
+        </p>
       </LegalSection>
 
       <LegalSection title="Offres et prix">
+        <p>Un crédit donne droit à un atelier. Offres actuelles :</p>
+        <ul className="list-disc space-y-1 pl-5">
+          {CREDIT_OFFERS.map((offer) => (
+            <li key={offer.id}>
+              {offer.name} — {offer.label} : {offer.priceEuros} €
+            </li>
+          ))}
+        </ul>
+        <p>Le prix applicable est celui affiché au moment de la commande.</p>
         <ARediger>
-          Description des offres de crédits, prix TTC (ou mention de
-          non-assujettissement à la TVA), et ce que comprend un crédit.
+          Mention TVA : « TVA non applicable » avec l'article du Code général des
+          impôts concerné, ou prix TTC — à confirmer avec le trésorier ou
+          l'expert-comptable.
         </ARediger>
       </LegalSection>
 
       <LegalSection title="Commande et paiement">
-        <ARediger>
-          Étapes de la commande, moyens de paiement acceptés, prestataire de
-          paiement utilisé, et moment où la commande est considérée comme
-          définitive.
-        </ARediger>
+        <p>
+          Vous choisissez une offre sur la page « Forfaits », puis vous payez en
+          ligne par carte bancaire sur la page sécurisée de notre prestataire de
+          paiement. La commande est définitive dès que le paiement est accepté :
+          les crédits apparaissent alors sur votre compte et un récapitulatif
+          vous est envoyé par e-mail. {ORGANIZATION_NAME} ne reçoit jamais vos
+          numéros de carte.
+        </p>
+        <p>
+          Un paiement peut aussi être enregistré par l'équipe de{" "}
+          {ORGANIZATION_NAME} pour un règlement effectué hors ligne ; les crédits
+          sont alors ajoutés à réception.
+        </p>
+        <ARediger>Nom du prestataire de paiement en ligne.</ARediger>
       </LegalSection>
 
       <LegalSection title="Utilisation des crédits">
-        <ARediger>
-          Moment où un crédit est consommé, durée de validité des crédits, et
-          sort des crédits non utilisés.
-        </ARediger>
+        <p>
+          Un crédit est décompté seulement quand l'atelier a eu lieu, pas quand
+          il est demandé. La première rencontre avec chaque nouveau jeune est
+          offerte si elle dure {FREE_FIRST_MEETING_MAX_MINUTES} minutes ou
+          moins. Les crédits n'ont pas de date d'expiration. Ils sont
+          personnels : ils ne peuvent être ni revendus ni transférés à un autre
+          compte.
+        </p>
       </LegalSection>
 
-      <LegalSection title="Annulation et remboursement">
-        <ARediger>
-          Conditions d'annulation d'un atelier, effet sur les crédits, et
-          conditions de remboursement.
-        </ARediger>
+      <LegalSection title="Annulation d'un atelier">
+        <p>
+          Le senior ou son aidant peut annuler un atelier depuis son espace tant
+          qu'il n'a pas eu lieu. Aucun crédit n'est alors décompté. Il en va de même si l'atelier
+          est annulé par {ORGANIZATION_NAME}.
+        </p>
       </LegalSection>
 
       <LegalSection title="Droit de rétractation">
-        <ARediger>
-          Délai et modalités d'exercice du droit de rétractation, ou motif
-          d'exception le cas échéant.
-        </ARediger>
+        <p>
+          Vous disposez de 14 jours à compter de votre achat pour changer
+          d'avis, sans avoir à vous justifier. Ce droit porte sur les crédits
+          non encore utilisés. Pour l'exercer, utilisez le bouton « Renoncer au
+          contrat ici » de votre espace, puis « Confirmer la rétractation » :
+          vous recevez un accusé de réception par e-mail. Vous pouvez aussi
+          envoyer à {ORGANIZATION_NAME} une déclaration claire, par exemple :
+        </p>
+        <p className="rounded-md border p-3 italic">
+          « Je soussigné(e) [nom, prénom], titulaire du compte [adresse e-mail],
+          notifie ma rétractation de l'achat de l'offre [nom de l'offre] du
+          [date]. Date et signature. »
+        </p>
+        <p>
+          Nous vous remboursons les crédits non utilisés dans les 14 jours
+          suivant votre demande, par le même moyen de paiement que celui utilisé
+          pour l'achat.
+        </p>
+      </LegalSection>
+
+      <LegalSection title="Crédits non utilisés">
+        <p>
+          Passé le délai de rétractation de 14 jours, les crédits ne sont plus
+          remboursables. Ils restent utilisables sans limite de durée tant que
+          votre compte existe. Avant de demander la suppression de votre
+          compte, pensez à utiliser vos crédits : ils seront perdus.
+        </p>
       </LegalSection>
 
       <LegalSection title="Réclamations et médiation">
+        <p>
+          Pour toute réclamation, écrivez à {ORGANIZATION_NAME} à l'adresse
+          indiquée dans les mentions légales. Si aucune solution n'est trouvée,
+          vous pouvez saisir gratuitement le médiateur de la consommation
+          ci-dessous.
+        </p>
         <ARediger>
-          Adresse de contact pour les réclamations, et coordonnées du médiateur
-          de la consommation.
+          Nom, adresse et site du médiateur de la consommation (organisme
+          référencé par la CECMC avec lequel {ORGANIZATION_NAME} a signé une
+          convention).
         </ARediger>
       </LegalSection>
 
       <LegalSection title="Droit applicable">
-        <ARediger>
-          Droit applicable et juridiction compétente en cas de litige.
-        </ARediger>
+        <p>
+          Ces conditions sont soumises au droit français. À défaut d'accord
+          amiable ou de médiation, le litige est porté devant les tribunaux de
+          Pointe-à-Pitre ; en tant que consommateur, vous pouvez aussi saisir le
+          tribunal de votre domicile.
+        </p>
       </LegalSection>
     </LegalPage>
   );
