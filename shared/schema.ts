@@ -238,7 +238,12 @@ export function requireValidatorContact(
   }
 }
 
-export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).refine(
+/** Un jeune doit donner sa date de naissance : elle décide des règles du travail des mineurs. */
+export const juniorHasBirthDate = (data: { role: string; birthDate?: string }) =>
+  data.role !== "JUNIOR" || (!!data.birthDate && !Number.isNaN(new Date(data.birthDate).getTime()));
+export const JUNIOR_BIRTHDATE_ERROR = { message: "Date de naissance requise pour un jeune", path: ["birthDate"] };
+
+export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(
   (data) => data.email.toLowerCase().trim() !== data.validatorEmail.toLowerCase().trim(),
   { message: "Le validateur ne peut pas être vous-même", path: ["validatorEmail"] }
 ).refine(
