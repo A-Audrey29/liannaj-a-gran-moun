@@ -159,7 +159,7 @@ const optionalString = z.preprocess(
 
 const optionalEmail = z.preprocess(
   (val) => (val === "" ? undefined : val),
-  z.string().email().optional()
+  z.string().email("Adresse e-mail invalide").optional()
 );
 
 const FREEMAIL_DOMAINS = [
@@ -200,7 +200,45 @@ export const insertUserBaseSchema = z.object({
   categoryIds: z.array(z.string()).optional(),
 });
 
-export const insertUserSchema = insertUserBaseSchema.refine(
+/**
+ * Contact required at sign-up: the trusted person (aidant) for a senior, the
+ * teacher for a junior. Without it nobody can validate the account. Each issue
+ * points at the exact field, so the form shows the message under it.
+ * Shared by client and server (the server is the one that really enforces it).
+ */
+export function requireValidatorContact(
+  data: {
+    role: "SENIOR" | "JUNIOR";
+    email: string;
+    trustedPersonName?: string;
+    trustedPersonEmail?: string;
+    referentLastName?: string;
+    referentEmail?: string;
+  },
+  ctx: z.RefinementCtx,
+) {
+  const isSenior = data.role === "SENIOR";
+  const nameKey = isSenior ? "trustedPersonName" : "referentLastName";
+  const emailKey = isSenior ? "trustedPersonEmail" : "referentEmail";
+  const name = (isSenior ? data.trustedPersonName : data.referentLastName)?.trim();
+  const email = (isSenior ? data.trustedPersonEmail : data.referentEmail)?.trim();
+  const who = isSenior ? "de votre personne de confiance (aidant)" : "de votre professeur";
+
+  if (!name) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [nameKey], message: `Le nom ${who} est obligatoire` });
+  }
+  if (!email) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: [emailKey], message: `L'adresse e-mail ${who} est obligatoire` });
+  } else if (email.toLowerCase() === data.email.toLowerCase().trim()) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [emailKey],
+      message: "Cette adresse doit être différente de la vôtre",
+    });
+  }
+}
+
+export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).refine(
   (data) => data.email.toLowerCase().trim() !== data.validatorEmail.toLowerCase().trim(),
   { message: "Le validateur ne peut pas être vous-même", path: ["validatorEmail"] }
 ).refine(
