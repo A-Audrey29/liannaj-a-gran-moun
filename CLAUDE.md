@@ -119,6 +119,13 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
 - **Branding**: nom produit = "Lyannaj" (pas "liannaj"), centralisé dans
   `shared/branding.ts`. FEVES = l'association porteuse, Lyannaj = la
   plateforme ; e-mails signés Lyannaj, FEVES créditée en pied de page.
+  Onglet, nom de la PWA (`manifest.json`) et notifications disent « Lyannaj ».
+  Le favicon vient de l'icône d'appli (`icons/icon-512x512.png`), jamais celui
+  de Replit (3 carrés orange, gabarit d'origine) : garde-fou
+  `tests/identite-visuelle.test.ts`. Le service worker sert les `.png` depuis
+  son cache d'abord : **tout changement d'icône impose de changer
+  `CACHE_NAME` dans `client/public/sw.js`** (et `?v=` sur le lien du favicon),
+  sinon les visiteurs existants gardent l'ancienne image.
 - **Ateliers**: catégories d'intérêt = "ateliers", source unique
   `shared/ateliers.ts`.
 - **Paiement**: jamais d'appel direct à l'API Mollie dans routes/webhook —
@@ -136,6 +143,13 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   Sans prestataire (dev/QA), `POST /api/credits/checkout` répond 503 et le
   bouton affiche ce message. L'admin peut toujours saisir un paiement hors ligne
   (onglet Paiements). Détail dans `docs/decisions.md`.
+- **Rétractation** (obligatoire depuis le 19/06/2026, Code conso D221-5) :
+  bouton « Renoncer au contrat ici » dans « Mes achats » pendant 14 jours
+  (`shared/withdrawal.ts` = délai + calcul, source unique ; les CGV doivent
+  rester alignées). Remboursement des crédits non utilisés au prix du forfait,
+  intégral si l'achat n'a pas `earlyStartRequestedAt`. Case « utiliser mes
+  crédits tout de suite » obligatoire à l'achat, jamais pré-cochée. Détail
+  dans `docs/decisions.md`.
 - **Compte aidant** (`REFERENT_SENIOR`, appelé « aidant » dans l'interface) :
   l'aidant l'ouvre lui-même depuis le lien de validation de l'inscription du
   senior (`POST /api/validate` + champ `aidant`), avec l'adresse qui a reçu
@@ -153,6 +167,18 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   référent, rencontre tenue, 90 jours). Note 0 valide : ne jamais tester
   `score === 0` / `!score`. L'export CSV pour le financeur ne contient aucun
   nom ni e-mail. Détail dans `docs/decisions.md`.
+- **Pages légales** (`client/src/pages/` : mentions, CGU, CGV, confidentialité) :
+  chaque phrase doit rester vraie dans le code (qui annule, durées, hébergeurs).
+  Identité FEVES, téléphone et médiateur dans `shared/branding.ts` (`null` =
+  encadré « À compléter » visible). Base Neon en **us-east-1 (USA)**, pas en
+  Europe : Render et Neon certifiés Data Privacy Framework. Jeunes = salariés
+  FEVES en CDI intermittent. Inscription impossible sans la case CGU
+  (`requireTermsAccepted`, vérifiée par le serveur). Aucune ressource externe
+  dans `client/index.html` (police Inter auto-hébergée, test `aucun-tiers`).
+- **Conservation automatique** : signalements traités et réponses NPS
+  supprimés après 24 mois (`server/lib/retention.ts`, durées dans
+  `shared/retention.ts`, affichées dans la politique). Les signalements
+  `PAYMENT_NOT_CREDITED` ne sont jamais purgés.
 - **Comptes inactifs (RGPD)** : 2 ans sans connexion → e-mail d'avertissement
   automatique (`server/lib/inactivity.ts`), puis 30 jours plus tard le compte
   est « à supprimer » dans l'onglet admin Inactivité. **Jamais de suppression

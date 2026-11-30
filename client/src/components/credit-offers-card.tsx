@@ -23,7 +23,8 @@ export function useCheckout() {
   const [redirecting, setRedirecting] = useState(false);
   const mutation = useMutation({
     mutationFn: async (offerId: string) => {
-      const res = await apiRequest("POST", "/api/credits/checkout", { offerId });
+      // The page only enables "Acheter" once the early-start box is ticked.
+      const res = await apiRequest("POST", "/api/credits/checkout", { offerId, earlyStartRequested: true });
       return res.json() as Promise<{ url: string }>;
     },
     onSuccess: (data) => {

@@ -1,30 +1,35 @@
-import { LegalPage, LegalSection, ARediger } from "@/components/legal-page";
-import { PLATFORM_NAME, ORGANIZATION_NAME } from "@shared/branding";
+import { LegalPage, LegalSection } from "@/components/legal-page";
+import { PLATFORM_NAME, ORGANIZATION_NAME, ORGANIZATION_LEGAL, CONTACT_EMAIL } from "@shared/branding";
+import { INACTIVITY_THRESHOLD_YEARS, INACTIVITY_GRACE_DAYS } from "@shared/inactivity";
+import { REPORT_RETENTION_MONTHS, NPS_RETENTION_MONTHS } from "@shared/retention";
 
 /**
- * Politique de confidentialité.
+ * Politique de confidentialité — articles 12 à 14 du RGPD.
  *
- * La structure et l'inventaire des données ci-dessous sont dérivés du schéma
- * réel de la base (prisma/schema.prisma) : ils décrivent ce que la plateforme
- * collecte effectivement. Les durées de conservation, la base légale et les
- * coordonnées restent à faire valider juridiquement.
- *
- * Point d'attention : la plateforme traite des données de mineurs, ce qui
- * impose un consentement du titulaire de l'autorité parentale.
+ * L'inventaire des données suit prisma/schema.prisma : le mettre à jour à
+ * chaque nouveau champ personnel. Durées de conservation : référentiels CNIL
+ * (comptes inactifs : 2 ans) et article L123-22 du Code de commerce
+ * (pièces comptables : 10 ans). Signalements et NPS : purge automatique
+ * (server/lib/retention.ts), durées dans shared/retention.ts.
+ * Hébergement : base Neon en us-east-1 (vérifié le 2026-11-30) ; Render et
+ * Neon certifiés Data Privacy Framework.
  */
 export default function PolitiqueConfidentialite() {
   return (
-    <LegalPage title="Politique de confidentialité">
+    <LegalPage title="Politique de confidentialité" lastUpdated="30 novembre 2026">
       <LegalSection title="Responsable du traitement">
         <p>
-          L'association {ORGANIZATION_NAME}, éditrice de la plateforme{" "}
-          {PLATFORM_NAME}, est responsable du traitement des données décrites
-          ci-dessous.
+          La {ORGANIZATION_LEGAL.fullName} ({ORGANIZATION_NAME}),{" "}
+          {ORGANIZATION_LEGAL.address}, éditrice de {PLATFORM_NAME}, est
+          responsable du traitement des données décrites ci-dessous.
         </p>
-        <ARediger>
-          Coordonnées complètes du responsable de traitement et, le cas échéant,
-          du délégué à la protection des données (DPO).
-        </ARediger>
+        <p>
+          Pour toute question sur vos données, écrivez à{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline">
+            {CONTACT_EMAIL}
+          </a>{" "}
+          ou par courrier à l'adresse ci-dessus.
+        </p>
       </LegalSection>
 
       <LegalSection title="Données collectées">
@@ -32,119 +37,195 @@ export default function PolitiqueConfidentialite() {
         <ul className="list-disc space-y-1 pl-5">
           <li>
             <strong>Identité et contact</strong> : nom, prénom, adresse e-mail,
-            téléphone, date de naissance.
+            téléphone, date de naissance, mot de passe (chiffré).
           </li>
           <li>
             <strong>Localisation</strong> : adresse postale, ville, code postal —
-            utilisées pour proposer des mises en relation de proximité.
+            pour proposer des rencontres de proximité.
           </li>
           <li>
-            <strong>Profil</strong> : photo de profil, présentation, ateliers
-            d'intérêt, disponibilités déclarées.
+            <strong>Profil</strong> : photo, présentation, ateliers d'intérêt,
+            disponibilités.
           </li>
           <li>
-            <strong>Pour les jeunes</strong> : établissement scolaire, ainsi que
-            l'identité et l'adresse e-mail du référent légal et de la personne
-            de confiance.
+            <strong>Pour les jeunes</strong> : lycée, identité et e-mail du
+            professeur qui valide l'inscription et de la personne de confiance.
           </li>
           <li>
-            <strong>Activité</strong> : rencontres planifiées, messages échangés
-            avec votre binôme, appréciations laissées après une rencontre,
-            signalements.
+            <strong>Pour les aidants</strong> : lien avec le senior accompagné.
+          </li>
+          <li>
+            <strong>Activité</strong> : rencontres, messages échangés avec votre
+            binôme, appréciations après une rencontre, réponses au questionnaire
+            de satisfaction, signalements, notifications.
+          </li>
+          <li>
+            <strong>Achats</strong> : offres achetées, montants, dates, solde de
+            crédits. Nous ne recevons jamais vos numéros de carte bancaire.
           </li>
         </ul>
         <p>
-          Les photos de profil sont dépouillées de leurs métadonnées techniques
-          (dont la géolocalisation) dès leur envoi.
+          Les métadonnées des photos (dont la géolocalisation) sont supprimées
+          dès leur envoi.
         </p>
       </LegalSection>
 
-      <LegalSection title="Finalités et base légale">
+      <LegalSection title="Pourquoi et sur quelle base">
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Créer votre compte, proposer des binômes, organiser les rencontres,
+            échanger des messages, envoyer les e-mails de service :{" "}
+            <strong>exécution des conditions d'utilisation</strong>.
+          </li>
+          <li>
+            Vendre et décompter les crédits d'ateliers :{" "}
+            <strong>exécution du contrat de vente</strong>, puis{" "}
+            <strong>obligation légale</strong> (comptabilité).
+          </li>
+          <li>
+            Valider les inscriptions, protéger les mineurs et les personnes
+            âgées, traiter les signalements :{" "}
+            <strong>intérêt légitime</strong> de {ORGANIZATION_NAME} à garantir
+            la sécurité des rencontres, et <strong>obligation légale</strong>{" "}
+            pour les contenus illicites.
+          </li>
+          <li>
+            Mesurer la satisfaction et rendre compte aux financeurs (sans nom ni
+            e-mail) : <strong>intérêt légitime</strong>.
+          </li>
+          <li>
+            Notifications sur votre téléphone : <strong>consentement</strong>,
+            que vous pouvez retirer à tout moment dans votre navigateur.
+          </li>
+        </ul>
         <p>
-          Ces données servent exclusivement à faire fonctionner la mise en
-          relation : créer et sécuriser les comptes, proposer des binômes,
-          organiser les rencontres, permettre l'échange de messages et assurer
-          le suivi par l'encadrement.
+          Les jeunes qui animent les ateliers sont salariés de{" "}
+          {ORGANIZATION_NAME}. L'historique de leurs ateliers sert aussi à
+          établir leur temps de travail et leur paie :{" "}
+          <strong>exécution du contrat de travail</strong> et{" "}
+          <strong>obligation légale</strong> (droit du travail et déclarations
+          sociales). Les autres données liées à l'emploi (contrat, bulletins de
+          paie) sont gérées par {ORGANIZATION_NAME} en dehors de la plateforme.
         </p>
-        <ARediger>
-          Base légale retenue pour chaque finalité (exécution du service,
-          consentement, intérêt légitime, obligation légale).
-        </ARediger>
+        <p>
+          Aucune décision automatisée n'est prise à votre sujet. Les binômes
+          sont proposés par l'équipe de {ORGANIZATION_NAME}.
+        </p>
       </LegalSection>
 
       <LegalSection title="Données concernant les mineurs">
         <p>
-          La plateforme met en relation des jeunes, susceptibles d'être mineurs,
-          avec des personnes âgées. Leurs données font l'objet d'une attention
-          particulière : l'inscription d'un jeune est validée par son référent,
-          et les appréciations laissées après une rencontre ne sont jamais
-          visibles de l'autre participant.
+          Les jeunes inscrits sont des lycéens, de la seconde à la terminale,
+          dont certains ont moins de 15 ans. Leur inscription est validée par
+          leur professeur. Leurs appréciations après une rencontre ne sont
+          jamais visibles du senior. Un titulaire de l'autorité parentale peut à
+          tout moment exercer les droits du jeune ou demander la suppression de
+          son compte.
         </p>
-        <ARediger>
-          Modalités de recueil du consentement du titulaire de l'autorité
-          parentale, âge minimal d'inscription, et procédure de vérification.
-          Point à faire valider juridiquement en priorité.
-        </ARediger>
+        <p>
+          Pour chaque jeune mineur, l'autorisation d'un titulaire de l'autorité
+          parentale est recueillie par écrit, sur papier, avec son contrat de
+          travail.
+        </p>
       </LegalSection>
 
-      <LegalSection title="Destinataires">
+      <LegalSection title="Qui voit vos données">
         <p>
-          Les données ne sont ni vendues ni cédées à des tiers à des fins
-          commerciales. Elles sont accessibles à l'équipe d'administration de
-          l'association, ainsi qu'aux encadrants concernés (référent d'un
-          sénior, professeur d'un jeune) dans la limite de leur périmètre.
+          Vos données ne sont ni vendues ni cédées. Elles sont accessibles à
+          l'équipe de {ORGANIZATION_NAME}, à votre binôme (prénom, photo,
+          présentation, rencontres et messages communs) et aux encadrants
+          concernés (aidant d'un senior, professeur d'un jeune) dans la limite
+          de leur rôle.
         </p>
-        <p>Nous faisons appel aux sous-traitants suivants :</p>
+        <p>Prestataires techniques :</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
-            <strong>Brevo</strong> — envoi des e-mails transactionnels
-            (validation d'inscription, rappels).
+            <strong>Render</strong> (hébergement de l'application) et{" "}
+            <strong>Neon</strong> (base de données) — sociétés américaines ; la
+            base de données est hébergée aux États-Unis (Virginie). Ce transfert
+            hors de l'Union européenne est encadré : les deux sociétés sont
+            certifiées au cadre de protection des données UE–États-Unis (Data
+            Privacy Framework), reconnu par la Commission européenne, et Render
+            s'engage en plus par les clauses contractuelles types de la
+            Commission.
           </li>
           <li>
-            <strong>Hébergeur de la plateforme</strong> — hébergement de
-            l'application et de la base de données.
+            <strong>Brevo</strong> (France) — envoi des e-mails.
+          </li>
+          <li>
+            <strong>Services de notification</strong> de votre navigateur
+            (Google, Apple, Mozilla) — ils transmettent les notifications sans
+            pouvoir en lire le contenu, qui est chiffré.
+          </li>
+          <li>
+            <strong>Mollie</strong> (Pays-Bas) — paiement en ligne. Vos
+            coordonnées bancaires sont saisies chez Mollie, jamais chez nous.
           </li>
         </ul>
-        <ARediger>
-          Confirmer la liste des sous-traitants, leur localisation, et
-          l'existence de garanties en cas de transfert hors Union européenne.
-        </ARediger>
       </LegalSection>
 
       <LegalSection title="Durée de conservation">
-        <ARediger>
-          Durée de conservation pour chaque catégorie de données : compte actif,
-          compte supprimé, messages, historique des rencontres, signalements.
-        </ARediger>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>
+            Compte, profil, messages et historique des rencontres : tant que le
+            compte est utilisé. Après {INACTIVITY_THRESHOLD_YEARS} ans sans
+            connexion, un e-mail d'avertissement est envoyé ; sans connexion dans
+            les {INACTIVITY_GRACE_DAYS} jours qui suivent, le compte est
+            supprimé par l'équipe.
+          </li>
+          <li>
+            Compte dont vous demandez la suppression : supprimé par l'équipe dès
+            le traitement de votre demande.
+          </li>
+          <li>
+            Achats et paiements : 10 ans (obligation comptable).
+          </li>
+          <li>
+            Signalements : {REPORT_RETENTION_MONTHS} mois après leur traitement,
+            puis suppression automatique. Cette durée permet de repérer un
+            comportement qui se répète envers des mineurs ou des personnes
+            âgées.
+          </li>
+          <li>
+            Réponses au questionnaire de satisfaction : {NPS_RETENTION_MONTHS}{" "}
+            mois, pour établir les bilans demandés par nos financeurs, puis
+            suppression automatique. Seules les statistiques déjà calculées, sans
+            nom, sont gardées ensuite.
+          </li>
+          <li>Cookie de connexion : 7 jours.</li>
+        </ul>
       </LegalSection>
 
       <LegalSection title="Vos droits">
         <p>
-          Vous disposez d'un droit d'accès, de rectification, d'effacement,
-          d'opposition, de limitation du traitement et de portabilité de vos
-          données. Pour les mineurs, ces droits sont exercés par le titulaire de
-          l'autorité parentale.
+          Vous pouvez accéder à vos données, les corriger, les effacer, les
+          récupérer dans un format lisible, vous opposer à leur utilisation ou
+          en demander la limitation. Pour un jeune mineur, ces droits peuvent
+          aussi être exercés par un titulaire de l'autorité parentale. Écrivez à{" "}
+          {CONTACT_EMAIL} ; nous répondons sous un mois.
         </p>
-        <ARediger>
-          Adresse (postale et e-mail) à laquelle adresser une demande, délai de
-          réponse, et mention du droit de réclamation auprès de la CNIL.
-        </ARediger>
+        <p>
+          Si vous estimez que vos droits ne sont pas respectés, vous pouvez
+          déposer une réclamation auprès de la CNIL (cnil.fr, 3 place de
+          Fontenoy, TSA 80715, 75334 Paris Cedex 07).
+        </p>
       </LegalSection>
 
       <LegalSection title="Sécurité">
         <p>
-          Les mots de passe sont stockés sous forme chiffrée et ne sont jamais
-          lisibles, y compris par l'équipe technique. Les échanges avec la
-          plateforme sont chiffrés, l'accès aux données est cloisonné par rôle,
-          et les photos ne sont accessibles qu'aux personnes connectées.
+          Les mots de passe sont chiffrés et ne sont lisibles par personne, y
+          compris l'équipe technique. Les échanges avec la plateforme sont
+          chiffrés, l'accès aux données est limité selon le rôle, et les photos
+          ne sont visibles que par les personnes connectées.
         </p>
       </LegalSection>
 
       <LegalSection title="Cookies">
         <p>
-          La plateforme dépose un unique cookie de session, strictement
-          nécessaire au maintien de votre connexion. Aucun cookie publicitaire
-          ni de mesure d'audience tierce n'est utilisé.
+          La plateforme utilise un seul cookie, nécessaire pour rester connecté,
+          et garde sur votre appareil quelques préférences d'affichage. Aucun
+          cookie publicitaire ni de mesure d'audience n'est utilisé : aucun
+          consentement n'est donc demandé.
         </p>
       </LegalSection>
     </LegalPage>

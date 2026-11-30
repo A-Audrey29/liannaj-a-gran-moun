@@ -63,11 +63,13 @@ function mapStatus(status: string): ProviderPaymentStatus {
 
 function parseMetadata(metadata: unknown): PurchaseMetadata | null {
   if (!metadata || typeof metadata !== "object") return null;
-  const { seniorId, offerId, purchasedByUserId } = metadata as Record<string, unknown>;
+  const { seniorId, offerId, purchasedByUserId, earlyStartRequested } = metadata as Record<string, unknown>;
   if (typeof seniorId !== "string" || typeof offerId !== "string" || typeof purchasedByUserId !== "string") {
     return null;
   }
-  return { seniorId, offerId, purchasedByUserId };
+  // Absent on payments created before the withdrawal function: no express
+  // request was made, so a withdrawal refunds the full price (L221-25).
+  return { seniorId, offerId, purchasedByUserId, earlyStartRequested: earlyStartRequested === true };
 }
 
 export const mollieProvider: PaymentProvider = {
@@ -80,6 +82,7 @@ export const mollieProvider: PaymentProvider = {
       seniorId: params.seniorId,
       offerId: params.offerId,
       purchasedByUserId: params.purchasedByUserId,
+      earlyStartRequested: params.earlyStartRequested,
     };
     const res = await mollieFetch("/payments", {
       method: "POST",

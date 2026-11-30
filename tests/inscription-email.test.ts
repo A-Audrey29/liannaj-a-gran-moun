@@ -22,6 +22,7 @@ const inscription = {
   trustedPersonName: "Marie Proche",
   trustedPersonEmail: "marie@test.local",
   validatorEmail: "marie@test.local",
+  acceptTerms: true,
 };
 
 beforeEach(async () => {
@@ -49,5 +50,16 @@ describe("POST /api/auth/register et envoi de l'e-mail de validation", () => {
     expect(res.status).toBe(201);
     expect(res.body.emailSent).toBe(true);
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "marie@test.local" }));
+  });
+
+  it("refuse l'inscription sans acceptation des CGU, sans creer de compte", async () => {
+    const { acceptTerms: _a, ...sansCase } = inscription;
+    for (const body of [sansCase, { ...inscription, acceptTerms: false }]) {
+      const res = await (await anonymousAgent()).post("/api/auth/register").send(body);
+      expect(res.status).toBe(400);
+      expect(res.body.errors.acceptTerms).toBeDefined();
+    }
+    expect(await prisma.user.findUnique({ where: { email: "lucienne@test.local" } })).toBeNull();
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 });

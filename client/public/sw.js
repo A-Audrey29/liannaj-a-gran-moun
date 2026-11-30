@@ -1,4 +1,6 @@
-const CACHE_NAME = 'feves-v1';
+// Bumped to v2 on 2026-11-30: the old cache served the Replit favicon first
+// (cache-first for .png). A new name makes `activate` delete the old cache.
+const CACHE_NAME = 'lyannaj-v2';
 const STATIC_ASSETS = [
   '/',
   '/favicon.png',
@@ -10,7 +12,7 @@ const OFFLINE_PAGE = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>FEVES - Hors ligne</title>
+  <title>Lyannaj - Hors ligne</title>
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -79,11 +81,11 @@ self.addEventListener('push', (event) => {
       badge: '/favicon.png',
       data: { url: data.url || '/' },
       vibrate: [200, 100, 200],
-      tag: 'feves-message',
+      tag: 'lyannaj-message',
       renotify: true,
     };
     event.waitUntil(
-      self.registration.showNotification(data.title || 'FEVES', options)
+      self.registration.showNotification(data.title || 'Lyannaj', options)
     );
   } catch (e) {
     console.error('[SW] Push parse error:', e);

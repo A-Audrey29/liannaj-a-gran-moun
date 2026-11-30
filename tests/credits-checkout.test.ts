@@ -87,7 +87,7 @@ const fakeFetch = vi.fn(async (input: string | URL | Request, init?: RequestInit
 function paiementMollie(
   id: string,
   status: string,
-  meta: { seniorId: string; purchasedByUserId?: string; offerId?: string } | null,
+  meta: { seniorId: string; purchasedByUserId?: string; offerId?: string; earlyStartRequested?: boolean } | null,
   value = "18.00",
 ) {
   mollie.payments.set(id, {
@@ -98,6 +98,7 @@ function paiementMollie(
       seniorId: meta.seniorId,
       offerId: meta.offerId ?? "pack-1",
       purchasedByUserId: meta.purchasedByUserId ?? meta.seniorId,
+      ...(meta.earlyStartRequested !== undefined ? { earlyStartRequested: meta.earlyStartRequested } : {}),
     },
     _links: { checkout: { href: `https://www.mollie.com/checkout/${id}` } },
   });
@@ -131,21 +132,21 @@ afterAll(async () => {
 
 describe("POST /api/credits/checkout", () => {
   it("refuse une requete non authentifiee", async () => {
-    const res = await request(await getApp()).post("/api/credits/checkout").send({ offerId: "pack-5" });
+    const res = await request(await getApp()).post("/api/credits/checkout").send({ offerId: "pack-5", earlyStartRequested: true });
     expect(res.status).toBe(401);
     expect(mollie.calls).toHaveLength(0);
   });
 
   it("refuse une offre inconnue sans appeler Mollie", async () => {
     const agent = await loginAs(await createUser("SENIOR"));
-    const res = await agent.post("/api/credits/checkout").send({ offerId: "offre-inexistante" });
+    const res = await agent.post("/api/credits/checkout").send({ offerId: "offre-inexistante", earlyStartRequested: true });
     expect(res.status).toBe(400);
     expect(mollie.calls).toHaveLength(0);
   });
 
   it("refuse un referent sans senior lie", async () => {
     const agent = await loginAs(await createUser("REFERENT_SENIOR"));
-    const res = await agent.post("/api/credits/checkout").send({ offerId: "pack-5" });
+    const res = await agent.post("/api/credits/checkout").send({ offerId: "pack-5", earlyStartRequested: true });
     expect(res.status).toBe(400);
     expect(mollie.calls).toHaveLength(0);
   });
@@ -155,7 +156,7 @@ describe("POST /api/credits/checkout", () => {
     const agent = await loginAs(senior);
 
     // A client-supplied price must be ignored: only offerId is read.
-    const res = await agent.post("/api/credits/checkout").send({ offerId: "pack-10", priceEuros: 1 });
+    const res = await agent.post("/api/credits/checkout").send({ offerId: "pack-10", priceEuros: 1, earlyStartRequested: true });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ url: "https://www.mollie.com/checkout/tr_fake1" });
@@ -164,7 +165,7 @@ describe("POST /api/credits/checkout", () => {
     expect(creation.method).toBe("POST");
     expect(creation.auth).toBe(`Bearer ${process.env.MOLLIE_API_KEY}`);
     expect(creation.body.amount).toEqual({ currency: "EUR", value: "160.00" });
-    expect(creation.body.metadata).toEqual({ seniorId: senior.id, offerId: "pack-10", purchasedByUserId: senior.id });
+    expect(creation.body.metadata).toEqual({ seniorId: senior.id, offerId: "pack-10", purchasedByUserId: senior.id, earlyStartRequested: true });
     expect(creation.body.cancelUrl).toBe("http://localhost:5000/credits/cancel");
     // BASE_URL is localhost in tests: Mollie could not reach a webhook.
     expect(creation.body).not.toHaveProperty("webhookUrl");
@@ -179,10 +180,19 @@ describe("POST /api/credits/checkout", () => {
     const senior = await createUser("SENIOR");
     const referent = await createUser("REFERENT_SENIOR", { linkedSeniorId: senior.id });
 
-    const res = await (await loginAs(referent)).post("/api/credits/checkout").send({ offerId: "pack-1" });
+    const res = await (await loginAs(referent)).post("/api/credits/checkout").send({ offerId: "pack-1", earlyStartRequested: true });
 
     expect(res.status).toBe(200);
-    expect(mollie.calls[0].body.metadata).toEqual({ seniorId: senior.id, offerId: "pack-1", purchasedByUserId: referent.id });
+    expect(mollie.calls[0].body.metadata).toEqual({ seniorId: senior.id, offerId: "pack-1", purchasedByUserId: referent.id, earlyStartRequested: true });
+  });
+
+  it("refuse un achat sans la demande expresse d'utiliser les credits avant 14 jours (L221-25)", async () => {
+    const agent = await loginAs(await createUser("SENIOR"));
+    for (const body of [{ offerId: "pack-5" }, { offerId: "pack-5", earlyStartRequested: false }]) {
+      const res = await agent.post("/api/credits/checkout").send(body);
+      expect(res.status).toBe(400);
+    }
+    expect(mollie.calls).toHaveLength(0);
   });
 
   it("donne le webhook a Mollie quand le site est public", async () => {
@@ -190,7 +200,7 @@ describe("POST /api/credits/checkout", () => {
     env.BASE_URL = "https://lyannaj.example";
     try {
       const agent = await loginAs(await createUser("SENIOR"));
-      await agent.post("/api/credits/checkout").send({ offerId: "pack-1" });
+      await agent.post("/api/credits/checkout").send({ offerId: "pack-1", earlyStartRequested: true });
       expect(mollie.calls[0].body.webhookUrl).toBe("https://lyannaj.example/api/webhooks/payment");
     } finally {
       env.BASE_URL = before;
@@ -201,7 +211,7 @@ describe("POST /api/credits/checkout", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mollie.down = true;
     const agent = await loginAs(await createUser("SENIOR"));
-    const res = await agent.post("/api/credits/checkout").send({ offerId: "pack-1" });
+    const res = await agent.post("/api/credits/checkout").send({ offerId: "pack-1", earlyStartRequested: true });
     expect(res.status).toBe(500);
   });
 });
@@ -228,6 +238,20 @@ describe("POST /api/webhooks/payment (Mollie, non signe)", () => {
     const ledger = await prisma.creditLedger.findFirst({ where: { seniorId: senior.id, type: "PURCHASE" } });
     expect(ledger?.amount).toBe(5);
     expect(sendEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("enregistre la demande expresse de demarrage anticipe (L221-25), absente = non demandee", async () => {
+    const senior = await createUser("SENIOR");
+    paiementMollie("tr_anticipe", "paid", { seniorId: senior.id, earlyStartRequested: true });
+    paiementMollie("tr_ancien", "paid", { seniorId: senior.id });
+
+    expect((await webhook("tr_anticipe")).status).toBe(200);
+    expect((await webhook("tr_ancien")).status).toBe(200);
+
+    const anticipe = await prisma.paymentRecord.findUniqueOrThrow({ where: { externalPaymentId: "tr_anticipe" } });
+    const ancien = await prisma.paymentRecord.findUniqueOrThrow({ where: { externalPaymentId: "tr_ancien" } });
+    expect(anticipe.earlyStartRequestedAt).not.toBeNull();
+    expect(ancien.earlyStartRequestedAt).toBeNull();
   });
 
   it("un achat du referent previent le senior et le referent", async () => {
