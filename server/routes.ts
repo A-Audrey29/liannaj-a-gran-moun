@@ -17,6 +17,8 @@ import { sendEmail } from "./lib/email";
 import {
   getValidationEmailHtml,
   getRegistrationRefusedEmailHtml,
+  getEmailConfirmationHtml,
+  getAccountActivatedEmailHtml,
   getRelationAcceptedEmailHtml,
   getInterventionProposedEmailHtml,
   getInterventionConfirmedEmailHtml,
@@ -26,7 +28,7 @@ import {
   getPasswordResetEmailHtml,
   escapeHtml,
 } from "./lib/email-templates";
-import { accountDeletionRequestSchema, insertUserSchema, createRelationSchema, insertInterventionSchema, feedbackSchema, createPaymentSchema, checkoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, createAdminSchema, insertReportSchema, createAvailabilitySchema, createRecurringAvailabilitiesSchema, extendAvailabilitiesSchema, createDateExceptionSchema, updateUserCategoriesSchema, meetingHistoryQuerySchema, npsSchema, npsQuerySchema, creditsQuerySchema, creditAdjustmentSchema, checkoutStatusQuerySchema, validateRegistrationSchema, refuseRegistrationSchema, COMPLETED_STATUSES } from "../shared/schema";
+import { accountDeletionRequestSchema, insertUserSchema, createRelationSchema, insertInterventionSchema, feedbackSchema, createPaymentSchema, checkoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, verifyEmailSchema, createAdminSchema, insertReportSchema, createAvailabilitySchema, createRecurringAvailabilitiesSchema, extendAvailabilitiesSchema, createDateExceptionSchema, updateUserCategoriesSchema, meetingHistoryQuerySchema, npsSchema, npsQuerySchema, creditsQuerySchema, creditAdjustmentSchema, checkoutStatusQuerySchema, validateRegistrationSchema, refuseRegistrationSchema, COMPLETED_STATUSES } from "../shared/schema";
 import { creditOwnerId, creditAdjustmentReason } from "../shared/credits";
 import type { AdminCreditLedgerEntry, CreditBalanceResponse, CreditHistoryEntry, CheckoutStatusResponse } from "../shared/credits";
 import type { MeetingHistoryEntry, MeetingHistoryResponse, MeetingHistorySummary, Role } from "../shared/schema";
@@ -44,6 +46,7 @@ import { paymentProvider, type ProviderPayment } from "./lib/payment-provider";
 import { findCreditOffer } from "../shared/credit-offers";
 import { env, getBaseUrl as getPublicBaseUrl } from "./env";
 import { createPasswordResetToken, resetPasswordWithToken } from "./lib/password-reset";
+import { createEmailVerificationToken, readEmailVerificationToken } from "./lib/email-verification";
 import { closeMeeting } from "./lib/meeting-completion";
 import { isMeetingEnded } from "../shared/meeting-check";
 import { destroyUserSessions } from "./lib/sessions";
@@ -138,6 +141,7 @@ function sanitizeUserPublic(user: any) {
     password,
     validationToken,
     validationExpiry,
+    emailVerifiedAt,
     availabilityTemplate,
     availabilityReminderSentAt,
     phone,
@@ -347,6 +351,16 @@ const resendValidationLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: isDev ? 1000 : 5,
   message: { message: "Trop de demandes. Réessayez dans 15 minutes." },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+// "Renvoyer le lien de confirmation": per account, mounted after requireAuth.
+const verifyEmailResendLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: isDev ? 1000 : 3,
+  keyGenerator: (req) => req.user!.id,
+  message: { message: "Trop de demandes. Réessayez dans une heure." },
   standardHeaders: true,
   legacyHeaders: false,
 });
@@ -732,6 +746,10 @@ export async function registerRoutes(
         console.error("[REGISTER] Validation e-mail not sent:", emailErr);
       }
 
+      // The person who registered gets their own e-mail: "registration
+      // received" + a link proving the address is theirs (non-blocking).
+      await sendEmailConfirmation(user, user.role === "SENIOR" ? "aidant" : "professeur");
+
       return res.status(201).json({
         message: emailSent
           ? `Inscription réussie ! Un e-mail a été envoyé à ${user.role === "SENIOR" ? "votre personne de confiance" : "votre professeur"} pour valider votre compte.`
@@ -894,6 +912,58 @@ export async function registerRoutes(
     } catch (err) {
       console.error("[RESET_PASSWORD] Error:", err);
       return res.status(500).json({ message: "Erreur lors du changement de mot de passe" });
+    }
+  });
+
+  // Click on "Confirmer mon adresse" (page /confirmer-email). No login needed:
+  // the link may be opened on another device. The signed token is the proof;
+  // it must still name the account's current address.
+  app.post("/api/auth/verify-email", async (req, res) => {
+    const parsed = verifyEmailSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ message: "Lien incomplet", reason: "invalid" });
+    }
+    try {
+      const check = readEmailVerificationToken(parsed.data.token);
+      if (!check.ok) {
+        return res.status(400).json({
+          message: check.reason === "expired"
+            ? "Ce lien a expiré. Connectez-vous pour en recevoir un nouveau."
+            : "Ce lien n'est pas valide.",
+          reason: check.reason,
+        });
+      }
+      const user = await storage.getUser(check.userId);
+      if (!user || user.email.toLowerCase() !== check.email) {
+        return res.status(400).json({ message: "Ce lien n'est pas valide.", reason: "invalid" });
+      }
+      // Idempotent: a second click keeps the first date.
+      if (!user.emailVerifiedAt) {
+        await storage.updateUser(user.id, { emailVerifiedAt: new Date() });
+      }
+      return res.json({ message: "Adresse e-mail confirmée", accountActive: user.status === "ACTIVE" });
+    } catch (err) {
+      console.error("[VERIFY_EMAIL] Error:", err);
+      return res.status(500).json({ message: "Erreur lors de la confirmation" });
+    }
+  });
+
+  // From the reminder banner: a new link to the logged-in account's address.
+  app.post("/api/auth/verify-email/resend", requireAuth, verifyEmailResendLimiter, async (req, res) => {
+    try {
+      const user = await storage.getUser(req.user!.id);
+      if (!user) return res.status(404).json({ message: "Utilisateur non trouvé" });
+      if (user.emailVerifiedAt) {
+        return res.json({ message: "Votre adresse e-mail est déjà confirmée.", alreadyVerified: true });
+      }
+      const sent = await sendEmailConfirmation(user, null);
+      if (!sent) {
+        return res.status(502).json({ message: "L'e-mail n'a pas pu être envoyé. Réessayez plus tard." });
+      }
+      return res.json({ message: `Un lien de confirmation vient d'être envoyé à ${user.email}.` });
+    } catch (err) {
+      console.error("[VERIFY_EMAIL_RESEND] Error:", err);
+      return res.status(500).json({ message: "Erreur lors de l'envoi" });
     }
   });
 
@@ -1133,6 +1203,45 @@ export async function registerRoutes(
     return { email, account: "other" as const, teacher: null };
   }
 
+  /**
+   * "Confirm your address" e-mail to the account's own address. Never throws:
+   * the account already exists, an e-mail failure is logged, and the person
+   * can ask for a new link from the banner once logged in.
+   */
+  async function sendEmailConfirmation(
+    user: { id: string; email: string; firstName: string },
+    pendingValidator: "aidant" | "professeur" | null,
+  ): Promise<boolean> {
+    // Fixed URL (BASE_URL), never from request headers. The link opens a page
+    // where a click confirms: mail scanners pre-open links (see /api/validate).
+    const confirmUrl = `${getPublicBaseUrl()}/confirmer-email?token=${encodeURIComponent(createEmailVerificationToken(user.id, user.email))}`;
+    if (env.NODE_ENV === "development") {
+      console.log(`[DEV] Lien de confirmation d'adresse pour ${user.email} : ${confirmUrl}`);
+    }
+    try {
+      await sendEmail({
+        to: user.email,
+        subject: pendingValidator
+          ? `${PLATFORM_NAME} - Inscription reçue : confirmez votre adresse e-mail`
+          : `${PLATFORM_NAME} - Confirmez votre adresse e-mail`,
+        htmlContent: getEmailConfirmationHtml(user.firstName, confirmUrl, pendingValidator),
+      });
+      return true;
+    } catch (err) {
+      console.error("[EMAIL_CONFIRMATION] Not sent:", err);
+      return false;
+    }
+  }
+
+  /** "Your account is open" to the senior / junior once their registration is validated. */
+  function sendAccountActivated(user: { email: string; firstName: string }) {
+    sendEmail({
+      to: user.email,
+      subject: `${PLATFORM_NAME} - Votre compte est ouvert`,
+      htmlContent: getAccountActivatedEmailHtml(user.firstName, `${getPublicBaseUrl()}/login`),
+    }).catch((err) => console.error("[ACCOUNT_ACTIVATED] E-mail not sent:", err));
+  }
+
   async function notifyAdmins(title: string, message: string, link: string) {
     for (const admin of await storage.getAdmins()) {
       await storage.createNotification({ user: { connect: { id: admin.id } }, type: "SYSTEM", title, message, link });
@@ -1251,6 +1360,7 @@ export async function registerRoutes(
         if (!created) {
           return res.status(404).json({ message: "Lien invalide ou déjà utilisé", reason: "invalid" });
         }
+        sendAccountActivated(user);
         return res.json({ message: "Compte validé, espace aidant créé", aidantCreated: true });
       }
 
@@ -1282,6 +1392,7 @@ export async function registerRoutes(
         if (!result) {
           return res.status(404).json({ message: "Lien invalide ou déjà utilisé", reason: "invalid" });
         }
+        sendAccountActivated(user);
 
         // FEVES' background control: told about every new teacher account,
         // and about a junior left without a teacher (to link by hand).
@@ -1307,6 +1418,7 @@ export async function registerRoutes(
       if (!(await storage.activatePendingUser(user.id, token))) {
         return res.status(404).json({ message: "Lien invalide ou déjà utilisé", reason: "invalid" });
       }
+      sendAccountActivated(user);
 
       return res.json({ message: "Compte validé", aidantCreated: false });
     } catch (err: any) {
@@ -2376,6 +2488,7 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Cet utilisateur n'est pas en attente de validation" });
       }
       const updated = await storage.updateUser(user.id, { status: "ACTIVE", validationToken: null, validationExpiry: null });
+      sendAccountActivated(updated);
       res.json(sanitizeUser(updated));
     } catch (err) {
       console.error("[ADMIN_VALIDATE] Error:", err);

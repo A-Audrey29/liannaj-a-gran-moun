@@ -33,6 +33,7 @@ declare global {
       trustedPersonName: string | null;
       trustedPersonEmail: string | null;
       linkedSeniorId: string | null;
+      emailVerifiedAt: Date | null;
       profilePhoto: string | null;
     }
   }
@@ -61,6 +62,7 @@ function mapUserToSession(user: any): Express.User {
     trustedPersonName: user.trustedPersonName,
     trustedPersonEmail: user.trustedPersonEmail,
     linkedSeniorId: user.linkedSeniorId ?? null,
+    emailVerifiedAt: user.emailVerifiedAt ?? null,
     profilePhoto: user.profilePhoto,
   };
 }

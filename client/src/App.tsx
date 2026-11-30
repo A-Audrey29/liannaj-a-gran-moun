@@ -33,6 +33,7 @@ const PolitiqueConfidentialite = lazy(() => import("@/pages/politique-confidenti
 const CGU = lazy(() => import("@/pages/cgu"));
 const ForgotPassword = lazy(() => import("@/pages/forgot-password"));
 const ResetPassword = lazy(() => import("@/pages/reset-password"));
+const ConfirmEmail = lazy(() => import("@/pages/confirm-email"));
 const CGV = lazy(() => import("@/pages/cgv"));
 const CreditsSuccess = lazy(() => import("@/pages/credits-success"));
 const CreditsCancel = lazy(() => import("@/pages/credits-cancel"));
@@ -85,6 +86,7 @@ function Router() {
         <Route path="/register" component={Register} />
         <Route path="/mot-de-passe-oublie" component={ForgotPassword} />
         <Route path="/reinitialiser-mot-de-passe" component={ResetPassword} />
+        <Route path="/confirmer-email" component={ConfirmEmail} />
         <Route path="/registration-pending" component={RegistrationPending} />
         <Route path="/validate" component={Validate} />
         <Route path="/validation-success" component={ValidationSuccess} />

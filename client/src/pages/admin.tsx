@@ -407,6 +407,9 @@ function UsersTab() {
             <div className="flex items-center gap-2 flex-shrink-0">
               <Badge className={ROLE_COLORS[u.role] || ""}>{roleLabel(u.role)}</Badge>
               <Badge className={STATUS_COLORS[u.status] || ""}>{STATUS_LABELS[u.status] || u.status}</Badge>
+              {u.role !== "ADMIN" && !u.emailVerifiedAt && (
+                <Badge className="bg-amber-100 text-amber-800" data-testid={`badge-email-unverified-${u.id}`}>E-mail non confirmé</Badge>
+              )}
             </div>
             <div className="flex gap-1.5 flex-shrink-0">
               {u.status === "PENDING_VALIDATION" && (

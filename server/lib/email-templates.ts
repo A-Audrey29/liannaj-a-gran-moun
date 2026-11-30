@@ -475,6 +475,61 @@ export function getAvailabilityEndingEmailHtml(
   return emailWrapper(`Vos disponibilités se terminent bientôt - ${PLATFORM_NAME}`, body);
 }
 
+/**
+ * To the person who registered (senior, junior) or to an account asking for
+ * a new link: proves the address is theirs. Also says what happens next.
+ */
+export function getEmailConfirmationHtml(
+  userName: string,
+  confirmUrl: string,
+  /** Registration still waiting for the aidant / teacher. */
+  pendingValidator: "aidant" | "professeur" | null,
+): string {
+  const next = pendingValidator
+    ? `<p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">
+      Votre inscription a bien &eacute;t&eacute; re&ccedil;ue. Elle doit encore &ecirc;tre valid&eacute;e par ${pendingValidator === "aidant" ? "votre personne de confiance" : "votre professeur(e)"}, qui a re&ccedil;u un e-mail. Vous recevrez un message d&egrave;s que votre compte sera ouvert.
+    </p>`
+    : "";
+  const body = `
+    <p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">Bonjour ${escapeHtml(userName)},</p>
+    ${next}
+    <p style="margin:0 0 24px;color:#1f1f1f;font-size:15px;line-height:1.6;">
+      Merci de confirmer que cette adresse e-mail est bien la v&ocirc;tre&nbsp;: c'est l&agrave; que nous vous pr&eacute;viendrons de vos rencontres et que vous pourrez retrouver votre mot de passe.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 24px;">
+      <tr>
+        <td align="center" style="border-radius:6px;background:linear-gradient(135deg,#e91e8c,#7c3aed);">
+          <a href="${escapeHtml(confirmUrl)}" target="_blank" style="display:inline-block;padding:14px 32px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;border-radius:6px;">
+            Confirmer mon adresse e-mail
+          </a>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0;color:#6b7280;font-size:13px;line-height:1.6;">
+      Ce lien est valable 30 jours. Si vous n'&ecirc;tes pas &agrave; l'origine de cette inscription, ignorez ce message.
+    </p>`;
+  return emailWrapper(`Confirmez votre adresse e-mail - ${PLATFORM_NAME}`, body);
+}
+
+/** To the senior / junior: the aidant, the teacher or FEVES validated the registration. */
+export function getAccountActivatedEmailHtml(userName: string, loginUrl: string): string {
+  const body = `
+    <p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">Bonjour ${escapeHtml(userName)},</p>
+    <p style="margin:0 0 24px;color:#1f1f1f;font-size:15px;line-height:1.6;">
+      Bonne nouvelle&nbsp;: votre inscription sur ${PLATFORM_NAME} a &eacute;t&eacute; valid&eacute;e. Votre compte est ouvert, vous pouvez vous connecter avec l'adresse e-mail et le mot de passe choisis &agrave; l'inscription.
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 8px;">
+      <tr>
+        <td align="center" style="border-radius:6px;background:linear-gradient(135deg,#e91e8c,#7c3aed);">
+          <a href="${escapeHtml(loginUrl)}" target="_blank" style="display:inline-block;padding:14px 32px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;border-radius:6px;">
+            Me connecter
+          </a>
+        </td>
+      </tr>
+    </table>`;
+  return emailWrapper(`Votre compte est ouvert - ${PLATFORM_NAME}`, body);
+}
+
 /** To the junior: the address they gave refused to validate their registration. */
 export function getRegistrationRefusedEmailHtml(userName: string, contactEmail: string): string {
   const body = `

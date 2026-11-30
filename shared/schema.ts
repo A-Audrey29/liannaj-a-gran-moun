@@ -35,6 +35,8 @@ export interface User {
   validatorEmail: string | null;
   validationToken: string | null;
   validationExpiry: Date | null;
+  /** Address proven (link clicked). Null = reminder banner, never blocks login. */
+  emailVerifiedAt: Date | string | null;
   profilePhoto: string | null;
   subscriptionActive: boolean;
   createdAt: Date;
@@ -443,6 +445,11 @@ export const changePasswordSchema = z.object({
 
 export const forgotPasswordSchema = z.object({
   email: z.string().trim().toLowerCase().email("Email invalide"),
+});
+
+// Link "Confirmer mon adresse e-mail" (signed token, see server/lib/email-verification.ts).
+export const verifyEmailSchema = z.object({
+  token: z.string().min(1).max(1000),
 });
 
 export const resetPasswordSchema = z.object({

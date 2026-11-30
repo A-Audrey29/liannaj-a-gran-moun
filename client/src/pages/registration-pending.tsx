@@ -27,7 +27,7 @@ export default function RegistrationPending() {
                 l'équipe : <strong>{CONTACT_EMAIL}</strong>. Inutile de vous réinscrire.
               </>
             ) : (
-              "Votre inscription a bien été enregistrée. Un e-mail a été envoyé à la personne qui doit la valider (votre personne de confiance, ou votre référent scolaire)."
+              "Votre inscription a bien été enregistrée. Un e-mail a été envoyé à la personne qui doit la valider (votre personne de confiance, ou votre professeur). Vous en recevez aussi un : cliquez sur son lien pour confirmer votre adresse e-mail."
             )}
           </p>
           <div className="pt-4">

@@ -3,6 +3,38 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-11-30 — E-mails à la personne inscrite et confirmation d'adresse (non bloquante)
+
+**Contexte.** Un sénior inscrit n'a reçu aucun e-mail : seul le valideur
+(aidant ou professeur) en recevait un, et l'adresse du sénior / jeune n'était
+jamais vérifiée. Une faute de frappe rendait muets les rappels et la
+récupération de mot de passe, sans que personne ne s'en aperçoive.
+
+**Décision.**
+- À l'inscription, le sénior / jeune reçoit « Inscription reçue : confirmez
+  votre adresse » (lien vers `/confirmer-email`), en plus de l'e-mail du valideur.
+- À la validation (aidant, professeur ou admin), il reçoit « Votre compte est ouvert ».
+- Colonne `User.emailVerifiedAt`. **Non bloquante** (choix d'Audrey) : un
+  compte non confirmé se connecte normalement, voit un bandeau « Recevoir un
+  nouveau lien », et l'admin voit un badge « E-mail non confirmé ».
+- L'aidant et le professeur créés depuis le lien de validation sont confirmés
+  d'office : ils ont cliqué sur un lien reçu à cette adresse. Les comptes créés
+  par l'admin, eux, ne le sont pas (adresse saisie à la main).
+- Jeton **signé** (HMAC dérivé de `SESSION_SECRET`, 30 jours), pas stocké :
+  il contient l'id et l'adresse, donc un lien envoyé à une ancienne adresse
+  ne confirme rien. Changer `SESSION_SECRET` invalide les liens en cours (il
+  suffit d'en redemander un).
+- La confirmation se fait par un clic sur la page (POST), jamais à l'ouverture
+  du lien : les antivirus de messagerie pré-ouvrent les liens (même raison que
+  `/api/validate`).
+
+**Écarté.** Confirmation obligatoire pour se connecter : trop de friction
+pour des seniors déjà accompagnés par un aidant. Jeton stocké en base : deux
+colonnes et un nettoyage de plus pour rien.
+
+**Limite connue.** `sendEmail` renvoie sans erreur quand `BREVO_API_KEY` est
+absente : l'inscription annonce alors « e-mail envoyé » alors que rien ne part.
+
 ## 2026-11-25 — Ajustement manuel des crédits par l'admin
 
 **Contexte.** Un remboursement se fait dans Mollie (ou par virement Qonto),
