@@ -198,7 +198,25 @@ export const insertUserBaseSchema = z.object({
   trustedPersonEmail: optionalEmail,
   validatorEmail: z.string().email("Email du validateur requis"),
   categoryIds: z.array(z.string()).optional(),
+  // Checked by requireTermsAccepted (a refinement, so that the other field
+  // errors still show when the box is not ticked).
+  acceptTerms: z.boolean().optional(),
 });
+
+/**
+ * The CGU must be accepted, and the privacy policy shown, at sign-up (RGPD
+ * art. 13: information when data is collected). Enforced by the server: no
+ * account is created without it.
+ */
+export function requireTermsAccepted(data: { acceptTerms?: boolean }, ctx: z.RefinementCtx) {
+  if (data.acceptTerms !== true) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["acceptTerms"],
+      message: "Vous devez accepter les conditions d'utilisation pour vous inscrire",
+    });
+  }
+}
 
 /**
  * Contact required at sign-up: the trusted person (aidant) for a senior, the
@@ -243,7 +261,7 @@ export const juniorHasBirthDate = (data: { role: string; birthDate?: string }) =
   data.role !== "JUNIOR" || (!!data.birthDate && !Number.isNaN(new Date(data.birthDate).getTime()));
 export const JUNIOR_BIRTHDATE_ERROR = { message: "Date de naissance requise pour un jeune", path: ["birthDate"] };
 
-export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(
+export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(
   (data) => data.email.toLowerCase().trim() !== data.validatorEmail.toLowerCase().trim(),
   { message: "Le validateur ne peut pas être vous-même", path: ["validatorEmail"] }
 ).refine(
@@ -434,6 +452,20 @@ export const createPaymentSchema = z.object({
 
 export const checkoutSchema = z.object({
   offerId: z.string().min(1, "Offre requise"),
+  // "Use my credits before the end of the 14 days" (Code conso L221-25): the
+  // buyer's express request, ticked by hand (never pre-ticked) before paying.
+  // Required to buy: credits are meant to be used right away. The buyer keeps
+  // the right of withdrawal and only pays for workshops already held.
+  earlyStartRequested: z.literal(true, {
+    errorMap: () => ({ message: "Cochez la case pour pouvoir utiliser vos crédits tout de suite" }),
+  }),
+});
+
+/** Declaration sent by the "Renoncer au contrat ici" function (Code conso D221-5). */
+export const withdrawalRequestSchema = z.object({
+  firstName: z.string().trim().min(1, "Prénom requis").max(100),
+  lastName: z.string().trim().min(1, "Nom requis").max(100),
+  email: z.string().trim().email("Adresse e-mail invalide").max(200),
 });
 
 export const changePasswordSchema = z.object({

@@ -313,6 +313,17 @@ model PaymentRecord {
   // (Stripe) : la renommer imposerait une migration sur la base de prod.
   externalPaymentId String? @unique @map("stripeSessionId")
 
+  // Right of withdrawal (shared/withdrawal.ts). Set when the buyer ticked
+  // "use my credits before the end of the 14 days" (Code conso L221-25):
+  // proof of the express request. Null = no request = full refund on withdrawal.
+  earlyStartRequestedAt    DateTime?
+  // Filled once, by the "Renoncer au contrat ici" function (Code conso D221-5).
+  withdrawnAt              DateTime?
+  withdrawalName           String?
+  withdrawalEmail          String?
+  withdrawalCreditsRemoved Int?
+  withdrawalRefundEuros    Float?
+
   creditLedgerEntries CreditLedger[]
 
   @@index([userId])

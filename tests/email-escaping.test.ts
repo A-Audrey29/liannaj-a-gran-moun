@@ -52,7 +52,11 @@ describe("chaque modele echappe ce qu'il insere", () => {
     ["intervention proposee", () => templates.getInterventionProposedEmailHtml(PIEGE, PIEGE, PIEGE, PIEGE)],
     ["intervention confirmee", () => templates.getInterventionConfirmedEmailHtml(PIEGE, PIEGE, PIEGE)],
     ["solde negatif", () => templates.getNegativeCreditBalanceEmailHtml(PIEGE, PIEGE, -1)],
-    ["achat confirme", () => templates.getCreditPurchaseConfirmedEmailHtml(PIEGE, PIEGE, 5)],
+    ["achat confirme", () => templates.getCreditPurchaseConfirmedEmailHtml(PIEGE, PIEGE, 5, { deadlineLabel: PIEGE, withdrawUrl: PIEGE, earlyStartRequested: true })],
+    ["accuse de reception retractation", () =>
+      templates.getWithdrawalReceiptEmailHtml({
+        name: PIEGE, email: PIEGE, offerLabel: PIEGE, purchaseDateLabel: PIEGE, sentAtLabel: PIEGE, creditsRemoved: 1, refundEuros: 17,
+      })],
     ["rappel feedback", () => templates.getFeedbackReminderEmailHtml(PIEGE, PIEGE, PIEGE)],
     ["signalement", () => templates.getNewReportEmailHtml(PIEGE, PIEGE, "OTHER", PIEGE, PIEGE)],
     ["notification admin", () => templates.getNewAdminNotificationEmailHtml(PIEGE, PIEGE, PIEGE, PIEGE)],

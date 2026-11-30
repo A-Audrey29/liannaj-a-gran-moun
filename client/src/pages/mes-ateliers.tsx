@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, ArrowLeft, BookOpen } from "lucide-react";
 import { BuyAteliersButton } from "@/components/credit-offers-card";
+import { WithdrawalSection } from "@/components/withdrawal-section";
 import { canBuyCredits, purchasedByLabel, type CreditBalanceResponse, type CreditHistoryEntry } from "@shared/credits";
 
 function formatDate(d: string | Date) {
@@ -106,6 +107,8 @@ export default function MesAteliers() {
           )}
         </CardContent>
       </Card>
+
+      <WithdrawalSection />
 
       <div className="mb-8" data-testid="card-buy-ateliers">
         <BuyAteliersButton className="w-full sm:w-auto h-12 px-6 text-base" />
