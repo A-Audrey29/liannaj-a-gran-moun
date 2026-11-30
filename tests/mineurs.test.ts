@@ -174,10 +174,14 @@ describe("inscription d'un jeune", () => {
     validatorEmail: "prof@ecole.test.local",
     referentLastName: "Dupont",
     referentEmail: "prof@ecole.test.local",
+    acceptTerms: true,
   };
   it("refuse un jeune sans date de naissance", async () => {
     const res = await (await anonymousAgent()).post("/api/auth/register").send(base);
     expect(res.status).toBe(400);
+    // Refused for the right reason (not, say, a missing CGU box).
+    expect(res.body.errors.birthDate).toBeDefined();
+    expect(res.body.errors.acceptTerms).toBeUndefined();
     expect(await prisma.user.count()).toBe(0);
   });
   it("accepte un jeune avec date de naissance", async () => {

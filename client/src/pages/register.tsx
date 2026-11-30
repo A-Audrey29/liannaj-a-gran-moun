@@ -2,7 +2,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { insertUserBaseSchema, requireValidatorContact, juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR, type InsertUser, type Category } from "@shared/schema";
+import { insertUserBaseSchema, requireValidatorContact, requireTermsAccepted, juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR, type InsertUser, type Category } from "@shared/schema";
 import { PLATFORM_NAME } from "@shared/branding";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -29,7 +29,7 @@ const registerSchema = insertUserBaseSchema.extend({
 }).refine(
   (data) => data.password === data.confirmPassword,
   { message: "Les mots de passe ne correspondent pas", path: ["confirmPassword"] }
-).superRefine(requireValidatorContact).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR);
+).superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR);
 
 // Human names of the fields, to say WHERE the problem is in the summary.
 const FIELD_LABELS: Record<string, string> = {
@@ -49,6 +49,7 @@ const FIELD_LABELS: Record<string, string> = {
   trustedPersonEmail: "Personne de confiance : email",
   referentLastName: "Professeur : nom",
   referentEmail: "Professeur : email",
+  acceptTerms: "Conditions d'utilisation",
 };
 
 type RegisterForm = z.infer<typeof registerSchema>;
@@ -91,6 +92,7 @@ export default function Register() {
       trustedPersonEmail: "",
       validatorEmail: "",
       categoryIds: [],
+      acceptTerms: false,
     },
   });
 
@@ -657,6 +659,38 @@ export default function Register() {
                   </p>
                 </div>
               )}
+
+              <FormField
+                control={form.control}
+                name="acceptTerms"
+                render={({ field }) => (
+                  <FormItem>
+                    <div className="flex items-start gap-3">
+                      <FormControl>
+                        <Checkbox
+                          id="accept-terms"
+                          className="mt-1 h-6 w-6"
+                          checked={field.value === true}
+                          onCheckedChange={(checked) => field.onChange(checked === true)}
+                          data-testid="checkbox-accept-terms"
+                        />
+                      </FormControl>
+                      <label htmlFor="accept-terms" className="cursor-pointer text-sm leading-relaxed">
+                        J'ai lu et j'accepte les{" "}
+                        <a href="/cgu" className="font-semibold text-primary underline" target="_blank" rel="noopener noreferrer">
+                          conditions générales d'utilisation
+                        </a>
+                        . J'ai pris connaissance de la{" "}
+                        <a href="/politique-confidentialite" className="font-semibold text-primary underline" target="_blank" rel="noopener noreferrer">
+                          politique de confidentialité
+                        </a>
+                        , qui explique comment mes données sont utilisées. *
+                      </label>
+                    </div>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
 
               {errorList.length > 0 && (
                 <div

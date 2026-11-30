@@ -11,6 +11,7 @@
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
 import { resetDatabase, createUser, loginAs, createRelation, crediterSenior, anonymousAgent } from "./helpers";
 import { prisma } from "../server/prisma";
+import { storage } from "../server/storage";
 
 beforeEach(async () => {
   await resetDatabase();
@@ -70,14 +71,70 @@ describe("GET /api/credits/balance", () => {
 });
 
 describe("GET /api/credits/history", () => {
-  it("ne renvoie que type, montant, motif et date", async () => {
+  it("ne renvoie que type, montant, motif, date et acheteur", async () => {
     const senior = await createUser("SENIOR");
     await crediterSenior(senior.id, 2);
 
     const res = await (await loginAs(senior)).get("/api/credits/history");
 
     expect(res.status).toBe(200);
-    expect(Object.keys(res.body[0]).sort()).toEqual(["amount", "createdAt", "id", "reason", "type"]);
+    expect(Object.keys(res.body[0]).sort()).toEqual(["amount", "createdAt", "id", "purchasedBy", "reason", "type"]);
+  });
+
+  it("dit qui a fait l'achat : le senior voit son aidant, l'aidant voit « vous », sans identifiant", async () => {
+    const senior = await createUser("SENIOR");
+    const aidant = await createUser("REFERENT_SENIOR", {
+      linkedSeniorId: senior.id, firstName: "Marie", lastName: "Dupont",
+    });
+    // Achat en ligne fait par l'aidant pour le senior.
+    await storage.createPayment({
+      userId: aidant.id, amount: 15, label: "Pack 1", credits: 1,
+      creditSeniorId: senior.id, triggeredById: aidant.id,
+    });
+
+    const vuParSenior = await (await loginAs(senior)).get("/api/credits/history");
+    const vuParAidant = await (await loginAs(aidant)).get("/api/credits/history");
+
+    expect(vuParSenior.body[0].purchasedBy).toEqual({ name: "Marie Dupont", isMe: false });
+    expect(vuParAidant.body[0].purchasedBy).toEqual({ name: "Marie Dupont", isMe: true });
+    expect(JSON.stringify(vuParSenior.body)).not.toContain(aidant.id);
+  });
+
+  it("pour un paiement saisi par l'admin, l'acheteur est la personne qui a paye, pas l'admin", async () => {
+    const senior = await createUser("SENIOR", { firstName: "Paul", lastName: "Martin" });
+    const admin = await createUser("ADMIN", { firstName: "Admin", lastName: "Feves" });
+    await (await loginAs(admin))
+      .post("/api/admin/payments")
+      .send({ userId: senior.id, amount: 15, label: "Pack 1", credits: 1 });
+
+    const res = await (await loginAs(senior)).get("/api/credits/history");
+
+    expect(res.body[0].purchasedBy).toEqual({ name: "Paul Martin", isMe: true });
+    expect(JSON.stringify(res.body)).not.toContain("Feves");
+  });
+
+  it("pas d'acheteur sur une consommation, un ajustement, ni un achat sans paiement rattache", async () => {
+    const senior = await createUser("SENIOR");
+    await crediterSenior(senior.id, 2); // achat sans PaymentRecord
+    await prisma.creditLedger.create({
+      data: { seniorId: senior.id, type: "CONSUMPTION", amount: -1, reason: "Atelier" },
+    });
+
+    const res = await (await loginAs(senior)).get("/api/credits/history");
+
+    expect(res.body).toHaveLength(2);
+    for (const ligne of res.body) expect(ligne.purchasedBy).toBeNull();
+  });
+
+  it("l'admin voit aussi l'acheteur dans l'historique complet", async () => {
+    const senior = await createUser("SENIOR", { firstName: "Paul", lastName: "Martin" });
+    const admin = await createUser("ADMIN");
+    const agent = await loginAs(admin);
+    await agent.post("/api/admin/payments").send({ userId: senior.id, amount: 15, label: "Pack 1", credits: 1 });
+
+    const res = await agent.get(`/api/admin/credits/ledger?seniorId=${senior.id}`);
+
+    expect(res.body[0].purchasedBy).toEqual({ name: "Paul Martin", isMe: false });
   });
 });
 
