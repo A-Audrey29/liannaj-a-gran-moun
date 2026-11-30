@@ -2,7 +2,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { insertUserBaseSchema, type InsertUser, type Category } from "@shared/schema";
+import { insertUserBaseSchema, requireValidatorContact, type InsertUser, type Category } from "@shared/schema";
 import { PLATFORM_NAME } from "@shared/branding";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -29,7 +29,27 @@ const registerSchema = insertUserBaseSchema.extend({
 }).refine(
   (data) => data.password === data.confirmPassword,
   { message: "Les mots de passe ne correspondent pas", path: ["confirmPassword"] }
-);
+).superRefine(requireValidatorContact);
+
+// Human names of the fields, to say WHERE the problem is in the summary.
+const FIELD_LABELS: Record<string, string> = {
+  firstName: "Prénom",
+  lastName: "Nom",
+  email: "Email",
+  password: "Mot de passe",
+  confirmPassword: "Confirmation du mot de passe",
+  birthDate: "Date de naissance",
+  phone: "Téléphone",
+  address: "Adresse",
+  city: "Ville",
+  postalCode: "Code postal",
+  bio: "Bio",
+  schoolName: "Établissement scolaire",
+  trustedPersonName: "Personne de confiance : nom",
+  trustedPersonEmail: "Personne de confiance : email",
+  referentLastName: "Professeur : nom",
+  referentEmail: "Professeur : email",
+};
 
 type RegisterForm = z.infer<typeof registerSchema>;
 
@@ -121,6 +141,21 @@ export default function Register() {
       const res = await fetch("/api/auth/register", { method: "POST", body: formData });
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}));
+        if (res.status === 400 && errBody.errors && typeof errBody.errors === "object") {
+          // Show each server-side error under its own field.
+          let placed = false;
+          for (const [key, msgs] of Object.entries(errBody.errors as Record<string, string[]>)) {
+            // The server's "validatorEmail" is the contact e-mail typed in the form.
+            const name = key === "validatorEmail"
+              ? (payload.role === "SENIOR" ? "trustedPersonEmail" : "referentEmail")
+              : key;
+            if (name in FIELD_LABELS && msgs?.[0]) {
+              form.setError(name as keyof RegisterForm, { type: "server", message: msgs[0] });
+              placed = true;
+            }
+          }
+          if (placed) throw new Error("400: fields");
+        }
         // Status first: onError matches on "409" / "400".
         throw new Error(`${res.status}: ${errBody.message || ""}`);
       }
@@ -134,6 +169,8 @@ export default function Register() {
         ? "Cette adresse email est déjà utilisée"
         : error.message.startsWith("429")
         ? "Trop d'inscriptions depuis cette connexion. Réessayez dans une heure."
+        : error.message === "400: fields"
+        ? "Certains champs sont à corriger : ils sont signalés en rouge ci-dessous."
         : error.message.startsWith("400")
         ? "Veuillez vérifier les champs du formulaire"
         : "Une erreur est survenue lors de l'inscription";
@@ -144,6 +181,11 @@ export default function Register() {
   function onSubmit(data: RegisterForm) {
     registerMutation.mutate(data);
   }
+
+  // Errors to list near the button, with the field name and the reason.
+  const errorList = Object.entries(form.formState.errors)
+    .filter(([name, err]) => name in FIELD_LABELS && err?.message)
+    .map(([name, err]) => ({ name, label: FIELD_LABELS[name], message: String(err!.message) }));
 
   return (
     <div className="min-h-[70dvh] bg-background flex items-start justify-center py-8 px-4">
@@ -495,7 +537,7 @@ export default function Register() {
                       name="trustedPersonName"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Nom</FormLabel>
+                          <FormLabel>Nom *</FormLabel>
                           <div className="flex items-center gap-3 mt-1">
                             <label className="flex items-center gap-1.5 text-sm cursor-pointer">
                               <Checkbox
@@ -526,7 +568,7 @@ export default function Register() {
                       name="trustedPersonEmail"
                       render={({ field }) => (
                         <FormItem className="flex flex-col justify-end">
-                          <FormLabel>Email</FormLabel>
+                          <FormLabel>Email *</FormLabel>
                           <FormControl>
                             <Input type="email" placeholder="email@exemple.fr" {...field} data-testid="input-trustedPersonEmail" />
                           </FormControl>
@@ -565,7 +607,7 @@ export default function Register() {
                     name="referentLastName"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Nom de votre professeur</FormLabel>
+                        <FormLabel>Nom de votre professeur *</FormLabel>
                         <FormField
                           control={form.control}
                           name="referentTitle"
@@ -602,7 +644,7 @@ export default function Register() {
                     name="referentEmail"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>E-mail de votre professeur</FormLabel>
+                        <FormLabel>E-mail de votre professeur *</FormLabel>
                         <FormControl>
                           <Input type="email" placeholder="professeur@ecole.fr" {...field} data-testid="input-referentEmail" />
                         </FormControl>
@@ -613,6 +655,31 @@ export default function Register() {
                   <p className="text-sm text-muted-foreground" data-testid="text-junior-validation-info">
                     Votre professeur recevra un lien pour valider votre inscription. Il verra votre profil (biographie, ateliers) et vous retrouvera dans son espace professeur.
                   </p>
+                </div>
+              )}
+
+              {errorList.length > 0 && (
+                <div
+                  role="alert"
+                  className="rounded-xl border-2 border-destructive bg-red-50 p-4 text-sm space-y-2"
+                  data-testid="panel-form-errors"
+                >
+                  <p className="font-semibold text-destructive">
+                    {errorList.length === 1 ? "1 champ est à corriger :" : `${errorList.length} champs sont à corriger :`}
+                  </p>
+                  <ul className="list-disc pl-5 space-y-1">
+                    {errorList.map((e) => (
+                      <li key={e.name}>
+                        <button
+                          type="button"
+                          className="text-left underline min-h-[44px] sm:min-h-0"
+                          onClick={() => form.setFocus(e.name as keyof RegisterForm)}
+                        >
+                          <strong>{e.label}</strong> : {e.message}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
