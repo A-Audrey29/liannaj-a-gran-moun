@@ -10,6 +10,8 @@ export interface CreditCheckoutParams {
   priceEuros: number;
   seniorId: string;
   purchasedByUserId: string;
+  /** Buyer ticked "use my credits before the end of the 14 days" (L221-25). */
+  earlyStartRequested: boolean;
   /** The provider appends `?payment_id=<id>` so the success page can poll. */
   successUrl: string;
   cancelUrl: string;
@@ -21,6 +23,8 @@ export interface PurchaseMetadata {
   seniorId: string;
   offerId: string;
   purchasedByUserId: string;
+  /** Express request to start before the end of the withdrawal period (L221-25). */
+  earlyStartRequested: boolean;
 }
 
 /**

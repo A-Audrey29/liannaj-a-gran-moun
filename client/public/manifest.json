@@ -1,6 +1,6 @@
 {
-  "name": "FEVES - lyannaj a gran moun",
-  "short_name": "FEVES",
+  "name": "Lyannaj - lyannaj a gran moun",
+  "short_name": "Lyannaj",
   "description": "Plateforme de mise en relation entre seniors et jeunes. Rencontres encadrées et sécurisées.",
   "start_url": "/",
   "display": "standalone",
@@ -10,7 +10,7 @@
   "icons": [
     {
       "src": "/favicon.png",
-      "sizes": "64x64",
+      "sizes": "128x128",
       "type": "image/png"
     },
     {

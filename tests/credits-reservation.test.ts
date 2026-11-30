@@ -27,7 +27,7 @@ async function disponible(juniorId: string) {
   });
 }
 
-function rencontre(heureUtc: number, durationMinutes = 90) {
+function rencontre(heureUtc: number, durationMinutes = 60) {
   return {
     scheduledDate: `2026-06-15T${String(heureUtc).padStart(2, "0")}:00:00Z`,
     durationMinutes,

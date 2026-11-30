@@ -70,3 +70,30 @@ export function isUpcomingOrOngoing(meeting: MeetingTiming, now: Date): boolean 
 export function overdueStartBefore(now: Date): Date {
   return new Date(now.getTime() - GRACE_MS);
 }
+
+/**
+ * Annulation (décision du 2026-11-30, docs/decisions.md). Le jeune est payé en
+ * CDI intermittent : un atelier qu'il a accepté l'engage.
+ * - Jeune : refuse une demande tant qu'il ne l'a pas acceptée (motif
+ *   obligatoire, lu seulement par l'admin et son professeur). Une fois
+ *   acceptée, seul l'admin peut l'annuler.
+ * - Sénior / aidant : annule une demande pas encore acceptée ; une fois
+ *   acceptée, jusqu'à HOUSEHOLD_CANCEL_DEADLINE_HOURS avant le début.
+ * - Admin : toujours.
+ */
+export const HOUSEHOLD_CANCEL_DEADLINE_HOURS = 48;
+
+const CANCEL_DEADLINE_MS = HOUSEHOLD_CANCEL_DEADLINE_HOURS * 60 * 60 * 1000;
+
+export function canJuniorDecline(meeting: { status: string }): boolean {
+  return meeting.status === "PROPOSED";
+}
+
+export function canHouseholdCancel(meeting: { status: string; scheduledDate: Date | string }, now: Date): boolean {
+  if (meeting.status === "PROPOSED") return true;
+  if (meeting.status !== "CONFIRMED") return false;
+  return new Date(meeting.scheduledDate).getTime() - now.getTime() >= CANCEL_DEADLINE_MS;
+}
+
+/** Motif de refus ou d'annulation : court, lu par l'admin (et le professeur). */
+export const CANCEL_REASON_MAX = 500;

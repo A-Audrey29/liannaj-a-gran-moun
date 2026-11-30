@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { NPS_MIN_SCORE, NPS_MAX_SCORE } from "./nps";
-import { DEFAULT_WORKSHOP_MINUTES } from "./credits";
+import { DEFAULT_WORKSHOP_MINUTES, MAX_WORKSHOP_MINUTES } from "./credits";
+import { CANCEL_REASON_MAX } from "./meeting-check";
 
 export type Role = "ADMIN" | "SENIOR" | "JUNIOR" | "REFERENT_SENIOR" | "TEACHER";
 export type UserStatus = "PENDING_VALIDATION" | "ACTIVE" | "SUSPENDED" | "BANNED";
@@ -200,7 +201,25 @@ export const insertUserBaseSchema = z.object({
   trustedPersonEmail: optionalEmail,
   validatorEmail: z.string().email("Email du validateur requis"),
   categoryIds: z.array(z.string()).optional(),
+  // Checked by requireTermsAccepted (a refinement, so that the other field
+  // errors still show when the box is not ticked).
+  acceptTerms: z.boolean().optional(),
 });
+
+/**
+ * The CGU must be accepted, and the privacy policy shown, at sign-up (RGPD
+ * art. 13: information when data is collected). Enforced by the server: no
+ * account is created without it.
+ */
+export function requireTermsAccepted(data: { acceptTerms?: boolean }, ctx: z.RefinementCtx) {
+  if (data.acceptTerms !== true) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["acceptTerms"],
+      message: "Vous devez accepter les conditions d'utilisation pour vous inscrire",
+    });
+  }
+}
 
 /**
  * Contact required at sign-up: the trusted person (aidant) for a senior, the
@@ -245,7 +264,7 @@ export const juniorHasBirthDate = (data: { role: string; birthDate?: string }) =
   data.role !== "JUNIOR" || (!!data.birthDate && !Number.isNaN(new Date(data.birthDate).getTime()));
 export const JUNIOR_BIRTHDATE_ERROR = { message: "Date de naissance requise pour un jeune", path: ["birthDate"] };
 
-export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(
+export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(
   (data) => data.email.toLowerCase().trim() !== data.validatorEmail.toLowerCase().trim(),
   { message: "Le validateur ne peut pas être vous-même", path: ["validatorEmail"] }
 ).refine(
@@ -281,9 +300,23 @@ const isoDateTime = z
 export const insertInterventionSchema = z.object({
   relationId: z.string().min(1),
   scheduledDate: isoDateTime,
-  durationMinutes: z.number().min(30).max(480).default(DEFAULT_WORKSHOP_MINUTES),
+  durationMinutes: z.number().min(30).max(MAX_WORKSHOP_MINUTES, "Un atelier dure 1 h maximum").default(DEFAULT_WORKSHOP_MINUTES),
   location: z.string().optional(),
   tasks: z.array(z.string()).default([]),
+});
+
+/** Sénior, aidant ou admin qui annule : motif facultatif (lu par l'admin). */
+export const cancelInterventionSchema = z.object({
+  reason: z.string().trim().max(CANCEL_REASON_MAX, "Motif trop long").optional(),
+});
+
+/** Jeune qui refuse une demande : motif obligatoire, pour l'admin et son professeur. */
+export const declineInterventionSchema = z.object({
+  reason: z
+    .string({ required_error: "Indiquez pourquoi vous ne pouvez pas" })
+    .trim()
+    .min(3, "Indiquez pourquoi vous ne pouvez pas")
+    .max(CANCEL_REASON_MAX, "Motif trop long"),
 });
 
 export const feedbackSchema = z.object({
@@ -436,6 +469,20 @@ export const createPaymentSchema = z.object({
 
 export const checkoutSchema = z.object({
   offerId: z.string().min(1, "Offre requise"),
+  // "Use my credits before the end of the 14 days" (Code conso L221-25): the
+  // buyer's express request, ticked by hand (never pre-ticked) before paying.
+  // Required to buy: credits are meant to be used right away. The buyer keeps
+  // the right of withdrawal and only pays for workshops already held.
+  earlyStartRequested: z.literal(true, {
+    errorMap: () => ({ message: "Cochez la case pour pouvoir utiliser vos crédits tout de suite" }),
+  }),
+});
+
+/** Declaration sent by the "Renoncer au contrat ici" function (Code conso D221-5). */
+export const withdrawalRequestSchema = z.object({
+  firstName: z.string().trim().min(1, "Prénom requis").max(100),
+  lastName: z.string().trim().min(1, "Nom requis").max(100),
+  email: z.string().trim().email("Adresse e-mail invalide").max(200),
 });
 
 export const changePasswordSchema = z.object({
@@ -502,7 +549,7 @@ export const createReferentSchema = z.object({
 export const referentInterventionSchema = z.object({
   relationId: z.string().min(1, "Relation requise"),
   scheduledDate: isoDateTime,
-  durationMinutes: z.number().min(30).max(480).default(DEFAULT_WORKSHOP_MINUTES),
+  durationMinutes: z.number().min(30).max(MAX_WORKSHOP_MINUTES, "Un atelier dure 1 h maximum").default(DEFAULT_WORKSHOP_MINUTES),
   location: z.string().optional(),
   tasks: z.array(z.string()).default([]),
 });
@@ -558,6 +605,18 @@ export interface MeetingHistoryEntry {
     at: string; // ISO
     by: "AUTO" | "SENIOR" | "AIDANT" | "ADMIN" | "UNKNOWN";
     name: string | null;
+  } | null;
+  /**
+   * Who cancelled the meeting (JUNIOR = refusal before accepting). `reason`
+   * is filled only for ADMIN / TEACHER viewers (scopeFeedback) : the junior's
+   * reason never reaches the senior or the aidant. Null for a meeting
+   * cancelled before 2026-11-30.
+   */
+  cancellation: {
+    at: string; // ISO
+    by: "JUNIOR" | "SENIOR" | "AIDANT" | "ADMIN" | "UNKNOWN";
+    name: string | null;
+    reason: string | null;
   } | null;
 }
 

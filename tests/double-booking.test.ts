@@ -17,7 +17,7 @@ import { prisma } from "../server/prisma";
 
 /** Creneau de test : 15 juin 2026, 14h00 UTC, 90 minutes. */
 const CRENEAU = new Date("2026-06-15T14:00:00Z");
-const DUREE = 90;
+const DUREE = 60;
 
 /**
  * Le jeune doit avoir declare sa disponibilite : sans cela, la creation est
@@ -98,7 +98,7 @@ describe("Creation de rencontre — creneau unique", () => {
     const agentA = await loginAs(seniorA);
     await agentA.post(`/api/relations/${relationA.id}/interventions`).send(corpsRencontre);
 
-    // Debute 45 min apres la premiere, qui dure 90 min : chevauchement.
+    // Debute 45 min apres la premiere, qui dure 60 min : chevauchement.
     const agentB = await loginAs(seniorB);
     const res = await agentB.post(`/api/relations/${relationB.id}/interventions`).send({
       ...corpsRencontre,

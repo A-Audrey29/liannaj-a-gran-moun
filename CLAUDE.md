@@ -46,12 +46,12 @@ docs/              # ARCHITECTURE, API, DATABASE, DEPLOYMENT, SECURITY, decision
 
 Alias TS : `@/*` → `client/src/*`, `@shared/*` → `shared/*`.
 
-## Modèle de données (Prisma — 20 modèles)
+## Modèle de données (Prisma — 21 modèles)
 
 User, ProfilePhoto, Category, UserCategory, Relation, Intervention,
 Availability, AdminRecommendation, PaymentRecord, CreditLedger, Report,
 Notification, NpsResponse, Favorite, Conversation, Message, PushSubscription,
-TeacherStudent, TeacherComment, PasswordResetToken.
+TeacherStudent, TeacherComment, PasswordResetToken, InterventionCancellation.
 
 Le fichier `replit.md` à la racine décrit une version antérieure (Sprint 9,
 avant Stripe/crédits) — ne pas s'y fier pour l'état actuel, il documente
@@ -93,6 +93,16 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   `/api/referent/relations`, `/api/interventions/pending-feedback` et la
   réponse de `POST /api/interventions/:id/feedback` (les 3 dernières
   fuyaient, corrigé le 2026-10-12, tests dans `feedback-visibility.test.ts`).
+- **Durée d'un atelier** (2026-11-30) : 1 h au plus (`MAX_WORKSHOP_MINUTES`),
+  pour plus de temps on enchaîne une autre demande (« Demander un autre
+  atelier »), pas de panier. Les tests qui ont besoin de longues rencontres
+  les posent en base, pas via l'API.
+- **Refus / annulation** (2026-11-30) : le jeune refuse seulement avant
+  d'accepter (`/decline`, motif obligatoire, lu par l'admin et le professeur
+  **uniquement**) ; accepté = engagé, seul l'admin annule. Sénior/aidant :
+  `PROPOSED`, ou `CONFIRMED` jusqu'à 48 h avant. Règles dans
+  `shared/meeting-check.ts` ; trace dans la table `InterventionCancellation`,
+  jamais en colonne d'`Intervention` (même raison que le NPS).
 - **Crédits**: 1 crédit = 1 atelier, décompté à la complétion
   (`CONFIRMED` → `COMPLETED_PENDING_FEEDBACK`), pas à la création. Solde
   dérivé de `CreditLedger` (historique), jamais d'un compteur brut. Détail
@@ -119,6 +129,13 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
 - **Branding**: nom produit = "Lyannaj" (pas "liannaj"), centralisé dans
   `shared/branding.ts`. FEVES = l'association porteuse, Lyannaj = la
   plateforme ; e-mails signés Lyannaj, FEVES créditée en pied de page.
+  Onglet, nom de la PWA (`manifest.json`) et notifications disent « Lyannaj ».
+  Le favicon vient de l'icône d'appli (`icons/icon-512x512.png`), jamais celui
+  de Replit (3 carrés orange, gabarit d'origine) : garde-fou
+  `tests/identite-visuelle.test.ts`. Le service worker sert les `.png` depuis
+  son cache d'abord : **tout changement d'icône impose de changer
+  `CACHE_NAME` dans `client/public/sw.js`** (et `?v=` sur le lien du favicon),
+  sinon les visiteurs existants gardent l'ancienne image.
 - **Ateliers**: catégories d'intérêt = "ateliers", source unique
   `shared/ateliers.ts`.
 - **Paiement**: jamais d'appel direct à l'API Mollie dans routes/webhook —
@@ -136,6 +153,13 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   Sans prestataire (dev/QA), `POST /api/credits/checkout` répond 503 et le
   bouton affiche ce message. L'admin peut toujours saisir un paiement hors ligne
   (onglet Paiements). Détail dans `docs/decisions.md`.
+- **Rétractation** (obligatoire depuis le 19/06/2026, Code conso D221-5) :
+  bouton « Renoncer au contrat ici » dans « Mes achats » pendant 14 jours
+  (`shared/withdrawal.ts` = délai + calcul, source unique ; les CGV doivent
+  rester alignées). Remboursement des crédits non utilisés au prix du forfait,
+  intégral si l'achat n'a pas `earlyStartRequestedAt`. Case « utiliser mes
+  crédits tout de suite » obligatoire à l'achat, jamais pré-cochée. Détail
+  dans `docs/decisions.md`.
 - **Compte aidant** (`REFERENT_SENIOR`, appelé « aidant » dans l'interface) :
   l'aidant l'ouvre lui-même depuis le lien de validation de l'inscription du
   senior (`POST /api/validate` + champ `aidant`), avec l'adresse qui a reçu
@@ -159,6 +183,18 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   référent, rencontre tenue, 90 jours). Note 0 valide : ne jamais tester
   `score === 0` / `!score`. L'export CSV pour le financeur ne contient aucun
   nom ni e-mail. Détail dans `docs/decisions.md`.
+- **Pages légales** (`client/src/pages/` : mentions, CGU, CGV, confidentialité) :
+  chaque phrase doit rester vraie dans le code (qui annule, durées, hébergeurs).
+  Identité FEVES, téléphone et médiateur dans `shared/branding.ts` (`null` =
+  encadré « À compléter » visible). Base Neon en **us-east-1 (USA)**, pas en
+  Europe : Render et Neon certifiés Data Privacy Framework. Jeunes = salariés
+  FEVES en CDI intermittent. Inscription impossible sans la case CGU
+  (`requireTermsAccepted`, vérifiée par le serveur). Aucune ressource externe
+  dans `client/index.html` (police Inter auto-hébergée, test `aucun-tiers`).
+- **Conservation automatique** : signalements traités et réponses NPS
+  supprimés après 24 mois (`server/lib/retention.ts`, durées dans
+  `shared/retention.ts`, affichées dans la politique). Les signalements
+  `PAYMENT_NOT_CREDITED` ne sont jamais purgés.
 - **Comptes inactifs (RGPD)** : 2 ans sans connexion → e-mail d'avertissement
   automatique (`server/lib/inactivity.ts`), puis 30 jours plus tard le compte
   est « à supprimer » dans l'onglet admin Inactivité. **Jamais de suppression

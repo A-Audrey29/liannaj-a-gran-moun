@@ -22,22 +22,30 @@ import {
   getRelationAcceptedEmailHtml,
   getInterventionProposedEmailHtml,
   getInterventionConfirmedEmailHtml,
+  getMeetingNoticeEmailHtml,
   getNewReportEmailHtml,
   getNewAdminNotificationEmailHtml,
   getCreditPurchaseConfirmedEmailHtml,
+  getWithdrawalReceiptEmailHtml,
+  getNegativeCreditBalanceEmailHtml,
   getPasswordResetEmailHtml,
   escapeHtml,
 } from "./lib/email-templates";
-import { accountDeletionRequestSchema, insertUserSchema, createRelationSchema, insertInterventionSchema, feedbackSchema, createPaymentSchema, checkoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, verifyEmailSchema, createAdminSchema, insertReportSchema, createAvailabilitySchema, createRecurringAvailabilitiesSchema, extendAvailabilitiesSchema, createDateExceptionSchema, updateUserCategoriesSchema, meetingHistoryQuerySchema, npsSchema, npsQuerySchema, creditsQuerySchema, creditAdjustmentSchema, checkoutStatusQuerySchema, validateRegistrationSchema, refuseRegistrationSchema, COMPLETED_STATUSES } from "../shared/schema";
+import { cancelInterventionSchema, declineInterventionSchema } from "../shared/schema";
+import { canHouseholdCancel, canJuniorDecline, HOUSEHOLD_CANCEL_DEADLINE_HOURS } from "../shared/meeting-check";
+import { accountDeletionRequestSchema, insertUserSchema, createRelationSchema, insertInterventionSchema, feedbackSchema, createPaymentSchema, checkoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, verifyEmailSchema, createAdminSchema, insertReportSchema, createAvailabilitySchema, createRecurringAvailabilitiesSchema, extendAvailabilitiesSchema, createDateExceptionSchema, updateUserCategoriesSchema, meetingHistoryQuerySchema, npsSchema, npsQuerySchema, creditsQuerySchema, creditAdjustmentSchema, checkoutStatusQuerySchema, validateRegistrationSchema, refuseRegistrationSchema, withdrawalRequestSchema, COMPLETED_STATUSES } from "../shared/schema";
 import { creditOwnerId, creditAdjustmentReason } from "../shared/credits";
-import type { AdminCreditLedgerEntry, CreditBalanceResponse, CreditHistoryEntry, CheckoutStatusResponse } from "../shared/credits";
+import type { AdminCreditLedgerEntry, CreditBalanceResponse, CreditHistoryEntry, CreditPurchaser, CheckoutStatusResponse } from "../shared/credits";
 import type { MeetingHistoryEntry, MeetingHistoryResponse, MeetingHistorySummary, Role } from "../shared/schema";
 import { buildNpsReport, npsCategory } from "../shared/nps";
 import type { NpsEligibilityResponse, NpsReport, NpsResponseEntry, NpsSegment } from "../shared/nps";
-import type { MeetingHistoryScope, NpsIneligibleReason } from "./storage";
+import type { LedgerPayment, MeetingHistoryScope, NpsIneligibleReason } from "./storage";
+import type { User } from "../generated/prisma/client.ts";
 import { createRecurringAvailabilities, extendRecurringAvailabilities, parseAvailabilityTemplate, lastAvailableEnd, createDateException, deleteAvailability, isWithinAvailability, hasInterventionConflict } from "./lib/availability";
 import { addSSEClient, sendSSEEvent, isUserConnected } from "./lib/sse";
-import { fmtDayNumeric, fmtTime, gpDateTimeToUtc, addDaysISO, gpDayISO, startOfWeekISO } from "../shared/dates";
+import { fmtDayNumeric, fmtTime, fmtDayLongMonthYear, gpDateTimeToUtc, addDaysISO, gpDayISO, startOfWeekISO } from "../shared/dates";
+import { computeWithdrawal, withdrawalDeadline } from "../shared/withdrawal";
+import type { WithdrawablePurchaseResponse, WithdrawalResponse } from "../shared/withdrawal";
 import { estMineur, verifierRencontreMineur } from "../shared/mineurs";
 import { PLATFORM_NAME, CONTACT_EMAIL } from "../shared/branding";
 import { TEST_ACCOUNTS, TEST_ACCOUNT_PASSWORD } from "../shared/test-accounts";
@@ -177,7 +185,23 @@ function toMeetingHistoryEntry(i: any): MeetingHistoryEntry {
     juniorRating: i.juniorRating,
     juniorComment: i.juniorComment,
     closure: meetingClosure(i),
+    cancellation: meetingCancellation(i),
   };
+}
+
+/** Who cancelled the meeting and why (reason stripped by scopeFeedback). */
+function meetingCancellation(i: any): MeetingHistoryEntry["cancellation"] {
+  const c = i.cancellation;
+  if (!c) return null;
+  const at = c.createdAt.toISOString();
+  const who = c.cancelledBy;
+  if (!who) return { at, by: "UNKNOWN", name: null, reason: c.reason };
+  const by =
+    who.role === "JUNIOR" ? "JUNIOR"
+    : who.role === "SENIOR" ? "SENIOR"
+    : who.role === "REFERENT_SENIOR" ? "AIDANT"
+    : "ADMIN";
+  return { at, by, name: `${who.firstName} ${who.lastName}`, reason: c.reason };
 }
 
 /** Who closed the meeting, for the admin's after-the-fact control. */
@@ -205,6 +229,8 @@ function meetingClosure(i: any): MeetingHistoryEntry["closure"] {
  */
 function scopeFeedback(entry: MeetingHistoryEntry, viewerRole: Role, viewerId: string): MeetingHistoryEntry {
   if (viewerRole === "ADMIN" || viewerRole === "TEACHER") return entry;
+  // Le motif d'annulation (celui du jeune surtout) : admin et professeur seulement.
+  if (entry.cancellation) entry = { ...entry, cancellation: { ...entry.cancellation, reason: null } };
   if (viewerRole === "REFERENT_SENIOR") {
     return { ...entry, juniorRating: null, juniorComment: null };
   }
@@ -522,6 +548,21 @@ async function deleteUserAccount(user: { id: string; profilePhoto: string | null
 }
 
 /**
+ * Who paid for a purchase line, for the history. Only purchases have one, and
+ * only when the payment is still linked (a deleted payer leaves no name, the
+ * line then just shows no buyer). The payer's id never leaves the server:
+ * `isMe` is computed here.
+ */
+function purchasedByOf(
+  entry: { type: string; paymentRecord: LedgerPayment | null },
+  viewerId: string,
+): CreditPurchaser | null {
+  if (entry.type !== "PURCHASE" || !entry.paymentRecord) return null;
+  const payer = entry.paymentRecord.user;
+  return { name: `${payer.firstName} ${payer.lastName}`, isMe: payer.id === viewerId };
+}
+
+/**
  * Credits a purchase read from the payment provider, once. Called by the
  * webhook and by the success page, possibly at the same time: the unique
  * payment id in base makes the second one a no-op ("already"), and only the
@@ -545,7 +586,7 @@ async function recordPaidPurchase(
     return "ignored";
   }
 
-  const { seniorId, offerId, purchasedByUserId } = payment.metadata;
+  const { seniorId, offerId, purchasedByUserId, earlyStartRequested } = payment.metadata;
   const offer = findCreditOffer(offerId);
   if (!offer) {
     await alertPaymentNotCredited(payment, `offre inconnue « ${offerId} »`);
@@ -570,6 +611,9 @@ async function recordPaidPurchase(
       creditSeniorId: seniorId,
       triggeredById: purchasedByUserId,
       externalPaymentId: payment.externalId,
+      // The buyer ticked the box before paying (L221-25): proof of the
+      // express request, recorded when the contract is concluded.
+      earlyStartRequestedAt: earlyStartRequested ? new Date() : null,
     });
   } catch (err: any) {
     // The webhook and the success page arrived together: the other one credited.
@@ -585,6 +629,12 @@ async function recordPaidPurchase(
 
   try {
     const balance = await storage.getCreditBalance(seniorId);
+    // Confirmation on a durable medium with the withdrawal terms (L221-13).
+    const withdrawalInfo = {
+      deadlineLabel: fmtDayLongMonthYear(withdrawalDeadline(new Date())),
+      withdrawUrl: `${getPublicBaseUrl()}/mes-ateliers`,
+      earlyStartRequested,
+    };
     const recipients = purchasedByUserId === seniorId ? [seniorId] : [seniorId, purchasedByUserId];
     for (const id of recipients) {
       const person = await storage.getUser(id);
@@ -592,7 +642,7 @@ async function recordPaidPurchase(
       await sendEmail({
         to: person.email,
         subject: `Confirmation de votre achat — ${PLATFORM_NAME}`,
-        htmlContent: getCreditPurchaseConfirmedEmailHtml(`${person.firstName} ${person.lastName}`, offer.label, balance),
+        htmlContent: getCreditPurchaseConfirmedEmailHtml(`${person.firstName} ${person.lastName}`, offer.label, balance, withdrawalInfo),
       });
     }
   } catch (emailErr) {
@@ -701,7 +751,8 @@ export async function registerRoutes(
       const validationToken = crypto.randomUUID();
       const validationExpiry = new Date(Date.now() + VALIDATION_TOKEN_TTL_MS);
 
-      const { categoryIds, birthDate, ...userData } = data;
+      // acceptTerms is checked by the schema; it is not a column.
+      const { categoryIds, birthDate, acceptTerms: _acceptTerms, ...userData } = data;
 
       const user = await storage.createUser({
         ...userData,
@@ -1240,6 +1291,46 @@ export async function registerRoutes(
       subject: `${PLATFORM_NAME} - Votre compte est ouvert`,
       htmlContent: getAccountActivatedEmailHtml(user.firstName, `${getPublicBaseUrl()}/login`),
     }).catch((err) => console.error("[ACCOUNT_ACTIVATED] E-mail not sent:", err));
+  }
+
+  /**
+   * The senior and their active aidants (the "foyer"), minus whoever acted:
+   * they all follow the senior's meetings.
+   */
+  async function householdOf(seniorId: string, exceptId?: string): Promise<User[]> {
+    const senior = await storage.getUser(seniorId);
+    const aidants = (await storage.getReferentsBySeniorId(seniorId)).filter((a) => a.status === "ACTIVE");
+    return [...(senior ? [senior] : []), ...aidants].filter((u) => u.id !== exceptId);
+  }
+
+  /** In-app notification, plus an e-mail when `email` is given (never blocks the response). */
+  async function notifyMeetingUsers(
+    users: User[],
+    notice: { type: "SYSTEM" | "INTERVENTION_CONFIRMED"; title: string; message: string; link: string },
+    email?: { subject: string; paragraphs: string[]; button: string },
+  ) {
+    for (const u of users) {
+      await storage.createNotification({
+        user: { connect: { id: u.id } },
+        type: notice.type,
+        title: notice.title,
+        message: notice.message,
+        link: notice.link,
+      });
+      if (email && u.email) {
+        sendEmail({
+          to: u.email,
+          subject: `${PLATFORM_NAME} - ${email.subject}`,
+          htmlContent: getMeetingNoticeEmailHtml(
+            `${u.firstName} ${u.lastName}`,
+            email.subject,
+            email.paragraphs,
+            email.button,
+            `${getPublicBaseUrl()}${notice.link}`,
+          ),
+        }).catch(console.error);
+      }
+    }
   }
 
   async function notifyAdmins(title: string, message: string, link: string) {
@@ -1870,6 +1961,26 @@ export async function registerRoutes(
         }).catch(console.error);
       }
 
+      // Aidants follow the senior's meetings: they may have made the request.
+      const aidants = (await householdOf(intervention.relation.seniorId)).filter((u) => u.role === "REFERENT_SENIOR");
+      const when = `${fmtDayNumeric(intervention.scheduledDate)} à ${fmtTime(intervention.scheduledDate)}`;
+      const juniorName = `${req.user!.firstName} ${req.user!.lastName}`;
+      const seniorFullName = senior ? `${senior.firstName} ${senior.lastName}` : "le sénior";
+      await notifyMeetingUsers(
+        aidants,
+        {
+          type: "INTERVENTION_CONFIRMED",
+          title: "Rencontre confirmée",
+          message: `${juniorName} a confirmé la rencontre avec ${seniorFullName} du ${when}.`,
+          link: `/relations/${intervention.relationId}`,
+        },
+        {
+          subject: `Rencontre confirmée pour le ${fmtDayNumeric(intervention.scheduledDate)}`,
+          paragraphs: [`${juniorName} a confirmé la rencontre avec ${seniorFullName} du ${when}.`],
+          button: "Voir les détails",
+        },
+      );
+
       res.json(updated);
     } catch (err) {
       console.error("[CONFIRM_INTERVENTION] Error:", err);
@@ -1950,44 +2061,142 @@ export async function registerRoutes(
     }
   });
 
+  // Annulation (règles : shared/meeting-check.ts, décision du 2026-11-30).
+  // Sénior / aidant : demande pas encore acceptée, ou acceptée jusqu'à 48 h
+  // avant. Admin : toujours. Le jeune passe par /decline (avant d'accepter
+  // seulement). Qui a annulé et pourquoi : table InterventionCancellation.
   app.patch("/api/interventions/:id/cancel", requireAuth, async (req, res) => {
     try {
+      const parsed = cancelInterventionSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Données invalides", errors: parsed.error.flatten().fieldErrors });
+      }
       const intervention = await storage.getInterventionWithRelation(getParam(req, "id"));
       if (!intervention) {
         return res.status(404).json({ message: "Rencontre non trouvée" });
       }
 
       const user = req.user!;
-      if (intervention.relation.seniorId !== user.id && user.role !== "ADMIN") {
-        return res.status(403).json({ message: "Seul le Senior ou un administrateur peut annuler la rencontre" });
+      const seniorId = intervention.relation.seniorId;
+      const isAdmin = user.role === "ADMIN";
+      const isHousehold =
+        user.id === seniorId || (user.role === "REFERENT_SENIOR" && user.linkedSeniorId === seniorId);
+      if (!isAdmin && !isHousehold) {
+        if (user.id === intervention.relation.juniorId) {
+          return res.status(403).json({
+            message: "Un atelier accepté ne peut être annulé que par l'équipe FEVES. Pour une demande pas encore acceptée, utilisez « Refuser ».",
+          });
+        }
+        return res.status(403).json({ message: "Vous ne pouvez pas annuler cette rencontre" });
       }
-      if (intervention.status === "CANCELLED" || intervention.status === "COMPLETED" || intervention.status === "COMPLETED_PENDING_FEEDBACK") {
+      if (intervention.status !== "PROPOSED" && intervention.status !== "CONFIRMED") {
         return res.status(400).json({ message: "Cette rencontre ne peut plus être annulée" });
       }
+      const now = new Date();
+      if (!isAdmin && !canHouseholdCancel(intervention, now)) {
+        return res.status(403).json({
+          message: `L'atelier commence dans moins de ${HOUSEHOLD_CANCEL_DEADLINE_HOURS} h : pour l'annuler, contactez l'équipe FEVES.`,
+          code: "CANCEL_TOO_LATE",
+        });
+      }
 
-      const updated = await storage.cancelIntervention(intervention.id);
+      const updated = await storage.cancelIntervention(intervention.id, {
+        byId: user.id,
+        reason: parsed.data.reason,
+        allowed: isAdmin
+          ? { proposed: true, confirmedStartingAfter: null }
+          : { proposed: true, confirmedStartingAfter: new Date(now.getTime() + HOUSEHOLD_CANCEL_DEADLINE_HOURS * 3_600_000) },
+      });
       if (!updated) {
         return res.status(409).json({ message: "Cette rencontre a déjà été traitée" });
       }
 
-      // Senior who cancels: the junior is told. Admin who cancels: both are.
-      const recipients = intervention.relation.seniorId === user.id
-        ? [intervention.relation.juniorId]
-        : [intervention.relation.seniorId, intervention.relation.juniorId];
-
-      for (const recipientId of recipients) {
-        await storage.createNotification({
-          user: { connect: { id: recipientId } },
-          type: "SYSTEM",
-          title: "Rencontre annulée",
-          message: `La rencontre du ${fmtDayNumeric(intervention.scheduledDate)} a été annulée.`,
-          link: `/relations/${intervention.relationId}`,
-        });
-      }
+      // The junior, and the senior's household (minus whoever cancelled).
+      const junior = await storage.getUser(intervention.relation.juniorId);
+      const recipients = [...(junior ? [junior] : []), ...(await householdOf(seniorId, user.id))];
+      const when = `${fmtDayNumeric(intervention.scheduledDate)} à ${fmtTime(intervention.scheduledDate)}`;
+      await notifyMeetingUsers(recipients, {
+        type: "SYSTEM",
+        title: "Rencontre annulée",
+        message: `La rencontre du ${when} a été annulée${isAdmin ? " par l'équipe FEVES" : ` par ${user.firstName} ${user.lastName}`}.`,
+        link: `/relations/${intervention.relationId}`,
+      });
 
       res.json(updated);
     } catch (err) {
       console.error("[CANCEL_INTERVENTION] Error:", err);
+      res.status(500).json({ message: "Erreur" });
+    }
+  });
+
+  // Le jeune refuse une demande qu'il n'a pas encore acceptée. Motif
+  // obligatoire, transmis à l'admin et à son professeur seulement : le sénior
+  // et l'aidant sont seulement invités à proposer une autre date.
+  app.patch("/api/interventions/:id/decline", requireAuth, async (req, res) => {
+    try {
+      const parsed = declineInterventionSchema.safeParse(req.body ?? {});
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Indiquez pourquoi vous ne pouvez pas", errors: parsed.error.flatten().fieldErrors });
+      }
+      const intervention = await storage.getInterventionWithRelation(getParam(req, "id"));
+      if (!intervention) {
+        return res.status(404).json({ message: "Rencontre non trouvée" });
+      }
+      const user = req.user!;
+      if (intervention.relation.juniorId !== user.id) {
+        return res.status(403).json({ message: "Seul le jeune peut refuser cette demande" });
+      }
+      if (!canJuniorDecline(intervention)) {
+        return res.status(400).json({
+          message: "Vous avez déjà accepté cet atelier : seule l'équipe FEVES peut l'annuler.",
+        });
+      }
+
+      const updated = await storage.cancelIntervention(intervention.id, {
+        byId: user.id,
+        reason: parsed.data.reason,
+        allowed: { proposed: true },
+      });
+      if (!updated) {
+        return res.status(409).json({ message: "Cette demande a déjà été traitée" });
+      }
+
+      const juniorName = `${user.firstName} ${user.lastName}`;
+      const when = `${fmtDayNumeric(intervention.scheduledDate)} à ${fmtTime(intervention.scheduledDate)}`;
+      const link = `/relations/${intervention.relationId}`;
+
+      // Household: no reason, an invitation to pick another date.
+      await notifyMeetingUsers(
+        await householdOf(intervention.relation.seniorId),
+        {
+          type: "SYSTEM",
+          title: "Atelier refusé",
+          message: `${user.firstName} ne peut pas faire l'atelier du ${when}. Vous pouvez proposer une autre date.`,
+          link,
+        },
+        {
+          subject: `${user.firstName} ne peut pas faire l'atelier du ${fmtDayNumeric(intervention.scheduledDate)}`,
+          paragraphs: [
+            `${user.firstName} ne peut pas faire l'atelier du ${when}. Le crédit mis de côté vous est rendu.`,
+            `Vous pouvez proposer une autre date parmi ses disponibilités.`,
+          ],
+          button: "Proposer une autre date",
+        },
+      );
+
+      // Admins and the junior's teachers: with the reason.
+      const reasonText = `${juniorName} a refusé l'atelier du ${when}. Motif : ${parsed.data.reason}`;
+      await notifyAdmins("Atelier refusé par un jeune", reasonText, "/admin");
+      const teachers = (await storage.getTeachersOfStudent(user.id)).filter((t) => t.status === "ACTIVE");
+      await notifyMeetingUsers(
+        teachers,
+        { type: "SYSTEM", title: "Atelier refusé par votre élève", message: reasonText, link: "/espace-professeur" },
+        { subject: `Atelier refusé par ${juniorName}`, paragraphs: [reasonText], button: "Voir mes élèves" },
+      );
+
+      res.json(updated);
+    } catch (err) {
+      console.error("[DECLINE_INTERVENTION] Error:", err);
       res.status(500).json({ message: "Erreur" });
     }
   });
@@ -3471,13 +3680,14 @@ export async function registerRoutes(
       const seniorId = await resolveCreditSenior(req, res);
       if (!seniorId) return;
       const ledger = await storage.getCreditLedger(seniorId);
-      // Internal ids (admin who triggered it, payment, intervention) stay server-side.
+      // Internal ids (admin who triggered it, payment, intervention, payer) stay server-side.
       const history: CreditHistoryEntry[] = ledger.map((entry) => ({
         id: entry.id,
         type: entry.type,
         amount: entry.amount,
         reason: entry.reason,
         createdAt: entry.createdAt.toISOString(),
+        purchasedBy: purchasedByOf(entry, req.user!.id),
       }));
       res.json(history);
     } catch (err) {
@@ -3500,6 +3710,7 @@ export async function registerRoutes(
         amount: entry.amount,
         reason: entry.reason,
         createdAt: entry.createdAt.toISOString(),
+        purchasedBy: purchasedByOf(entry, req.user!.id),
         externalReference: entry.externalReference,
         adminNote: entry.adminNote,
         triggeredByName: entry.triggeredBy ? `${entry.triggeredBy.firstName} ${entry.triggeredBy.lastName}` : null,
@@ -3617,6 +3828,7 @@ export async function registerRoutes(
         priceEuros: offer.priceEuros,
         seniorId,
         purchasedByUserId: user.id,
+        earlyStartRequested: parsed.data.earlyStartRequested,
         successUrl: `${baseUrl}/credits/success`,
         cancelUrl: `${baseUrl}/credits/cancel`,
         // Mollie refuses a webhook it cannot reach (localhost): in local dev the
@@ -3652,6 +3864,112 @@ export async function registerRoutes(
     } catch (err) {
       console.error("[PAYMENT_WEBHOOK] Erreur passagère, Mollie va réessayer:", err);
       res.status(500).send();
+    }
+  });
+
+  // Online purchases the current user can still withdraw from (Code conso
+  // L221-18: 14 days). Only the buyer sees them: an aidant who paid withdraws,
+  // not the senior, and the other way round.
+  app.get("/api/credits/withdrawable", requireAuth, async (req, res) => {
+    try {
+      const purchases = await storage.getWithdrawablePurchases(req.user!.id);
+      const response: WithdrawablePurchaseResponse[] = [];
+      for (const { payment, seniorId, creditsBought } of purchases) {
+        const balance = await storage.getCreditBalance(seniorId);
+        response.push({
+          id: payment.id,
+          label: payment.label,
+          amountEuros: payment.amount,
+          creditsBought,
+          purchasedAt: payment.date.toISOString(),
+          deadline: withdrawalDeadline(payment.date).toISOString(),
+          earlyStartRequested: !!payment.earlyStartRequestedAt,
+          estimate: computeWithdrawal({
+            creditsBought,
+            amountPaidEuros: payment.amount,
+            currentBalance: balance,
+            earlyStartRequested: !!payment.earlyStartRequestedAt,
+          }),
+        });
+      }
+      res.json(response);
+    } catch (err) {
+      console.error("[CREDITS_WITHDRAWABLE] Error:", err);
+      res.status(500).json({ message: "Erreur" });
+    }
+  });
+
+  // "Renoncer au contrat ici" (Code conso L221-21, D221-5). Removes the unused
+  // credits at once; the refund itself is made by an admin on the payment
+  // provider, within 14 days (L221-24). The receipt goes to the address the
+  // buyer typed in the declaration, as the decree requires.
+  app.post("/api/credits/purchases/:id/withdraw", requireAuth, checkoutLimiter, async (req, res) => {
+    try {
+      const parsed = withdrawalRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "Données invalides", errors: parsed.error.flatten().fieldErrors });
+      }
+      const user = req.user!;
+      const result = await storage.withdrawPurchase(getParam(req, "id"), user.id, parsed.data);
+      if (result.status !== "OK") {
+        const errors = {
+          NOT_FOUND: [404, "Achat introuvable"],
+          NOT_ONLINE: [400, "Cet achat n'a pas été fait en ligne : contactez l'équipe."],
+          ALREADY_WITHDRAWN: [409, "Vous vous êtes déjà rétracté de cet achat."],
+          EXPIRED: [400, "Le délai de rétractation de 14 jours est dépassé."],
+        } as const;
+        const [code, message] = errors[result.status];
+        return res.status(code).json({ message });
+      }
+
+      const { payment, computation } = result;
+      const sentAt = payment.withdrawnAt!;
+      const name = `${parsed.data.firstName} ${parsed.data.lastName}`;
+      try {
+        await sendEmail({
+          to: parsed.data.email,
+          subject: `Accusé de réception de votre rétractation — ${PLATFORM_NAME}`,
+          htmlContent: getWithdrawalReceiptEmailHtml({
+            name,
+            email: parsed.data.email,
+            offerLabel: payment.label,
+            purchaseDateLabel: fmtDayLongMonthYear(payment.date),
+            sentAtLabel: `${fmtDayLongMonthYear(sentAt)} à ${fmtTime(sentAt)}`,
+            creditsRemoved: computation.creditsRemoved,
+            refundEuros: computation.refundEuros,
+          }),
+        });
+      } catch (emailErr) {
+        // The withdrawal is recorded either way; the admins are told below.
+        console.error("[CREDITS_WITHDRAW] Échec envoi accusé de réception:", emailErr);
+      }
+
+      const refundLabel = computation.refundEuros.toFixed(2).replace(".", ",");
+      const adminUrl = `${getPublicBaseUrl()}/admin`;
+      for (const admin of await storage.getAdmins()) {
+        sendEmail({
+          to: admin.email,
+          subject: `Rétractation à rembourser — ${PLATFORM_NAME}`,
+          htmlContent: getNewAdminNotificationEmailHtml(
+            admin.firstName,
+            name,
+            `se rétracte de l'achat « ${payment.label} » du ${fmtDayLongMonthYear(payment.date)}. ` +
+              `À rembourser sous 14 jours sur le prestataire de paiement : ${refundLabel} €. ` +
+              `Crédits retirés : ${computation.creditsRemoved}.`,
+            adminUrl,
+          ),
+        }).catch((err) => console.error("[CREDITS_WITHDRAW] Error sending to admin:", err));
+      }
+
+      const response: WithdrawalResponse = {
+        creditsRemoved: computation.creditsRemoved,
+        refundEuros: computation.refundEuros,
+        sentAt: sentAt.toISOString(),
+      };
+      res.json(response);
+    } catch (err) {
+      console.error("[CREDITS_WITHDRAW] Error:", err);
+      res.status(500).json({ message: "Erreur lors de la rétractation" });
     }
   });
 

@@ -25,6 +25,7 @@ import { useSSE } from "@/hooks/use-sse";
 import { MobileTabsMenu } from "@/components/mobile-tabs-menu";
 import MeetingHistory from "@/components/meeting-history";
 import { MeetingDoneButton } from "@/components/meeting-done-button";
+import { HouseholdCancelButton } from "@/components/meeting-actions";
 import { fmtTime, fmtDayLongMonthYear } from "@/lib/availability-format";
 import { CreditOffersCard } from "@/components/credit-offers-card";
 import { NpsPrompt } from "@/components/nps-prompt";
@@ -206,7 +207,12 @@ function SuiviTab({ relations }: { relations: RelationWithUsers[] }) {
         <MeetingHistory
           scope={{ kind: "me" }}
           viewerRole="REFERENT_SENIOR"
-          renderActions={(entry) => <MeetingDoneButton meeting={entry} />}
+          renderActions={(entry) => (
+            <div className="space-y-2">
+              <HouseholdCancelButton meeting={entry} juniorName={entry.juniorName} />
+              <MeetingDoneButton meeting={entry} />
+            </div>
+          )}
           emptyLabel="Aucune rencontre pour le moment."
         />
       </div>
@@ -273,7 +279,12 @@ function SuiviTab({ relations }: { relations: RelationWithUsers[] }) {
         <MeetingHistory
           scope={{ kind: "me" }}
           viewerRole="REFERENT_SENIOR"
-          renderActions={(entry) => <MeetingDoneButton meeting={entry} />}
+          renderActions={(entry) => (
+            <div className="space-y-2">
+              <HouseholdCancelButton meeting={entry} juniorName={entry.juniorName} />
+              <MeetingDoneButton meeting={entry} />
+            </div>
+          )}
           emptyLabel="Aucune rencontre pour le moment."
         />
       </div>

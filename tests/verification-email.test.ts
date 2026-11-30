@@ -76,6 +76,7 @@ describe("POST /api/auth/register : e-mail à la personne inscrite", () => {
     trustedPersonName: "Marie Proche",
     trustedPersonEmail: "marie@test.local",
     validatorEmail: "marie@test.local",
+    acceptTerms: true,
   };
 
   it("envoie un e-mail au valideur ET au sénior, avec un lien de confirmation", async () => {

@@ -148,6 +148,7 @@ model User {
 
   availabilities      Availability[] @relation("UserAvailabilities")
   completedInterventions Intervention[] @relation("InterventionCompletedBy")
+  interventionCancellations InterventionCancellation[]
 
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -261,9 +262,24 @@ model Intervention {
   createdAt       DateTime           @default(now())
 
   creditLedgerEntries CreditLedger[]
+  cancellation        InterventionCancellation?
 
   @@index([relationId, status])
   @@index([status, scheduledDate])
+}
+
+// Qui a annulé (ou refusé, si c'est le jeune) une rencontre, quand et pourquoi.
+// Table à part, jamais en colonne d'Intervention : les routes qui renvoient une
+// rencontre au sénior ou à l'aidant ne doivent pas pouvoir sérialiser le motif
+// du jeune (réservé à l'admin et au professeur). Décision du 2026-11-30.
+model InterventionCancellation {
+  id             String       @id @default(cuid())
+  interventionId String       @unique
+  intervention   Intervention @relation(fields: [interventionId], references: [id], onDelete: Cascade)
+  cancelledById  String?
+  cancelledBy    User?        @relation(fields: [cancelledById], references: [id], onDelete: SetNull)
+  reason         String?
+  createdAt      DateTime     @default(now())
 }
 
 enum AvailabilityKind {
@@ -317,6 +333,17 @@ model PaymentRecord {
   // Null pour les paiements manuels admin. La colonne garde son nom d'origine
   // (Stripe) : la renommer imposerait une migration sur la base de prod.
   externalPaymentId String? @unique @map("stripeSessionId")
+
+  // Right of withdrawal (shared/withdrawal.ts). Set when the buyer ticked
+  // "use my credits before the end of the 14 days" (Code conso L221-25):
+  // proof of the express request. Null = no request = full refund on withdrawal.
+  earlyStartRequestedAt    DateTime?
+  // Filled once, by the "Renoncer au contrat ici" function (Code conso D221-5).
+  withdrawnAt              DateTime?
+  withdrawalName           String?
+  withdrawalEmail          String?
+  withdrawalCreditsRemoved Int?
+  withdrawalRefundEuros    Float?
 
   creditLedgerEntries CreditLedger[]
 

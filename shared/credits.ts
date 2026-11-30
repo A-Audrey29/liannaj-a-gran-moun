@@ -46,6 +46,15 @@ export interface CreditBalanceResponse {
   available: number;
 }
 
+/**
+ * Who paid for a purchase line. `isMe` lets the page say "vous" without ever
+ * sending the payer's id.
+ */
+export interface CreditPurchaser {
+  name: string;
+  isMe: boolean;
+}
+
 /** A ledger line as shown to seniors and referents (no internal ids). */
 export interface CreditHistoryEntry {
   id: string;
@@ -53,6 +62,13 @@ export interface CreditHistoryEntry {
   amount: number;
   reason: string | null;
   createdAt: string;
+  /** Only for a purchase whose payer is known; null otherwise. */
+  purchasedBy: CreditPurchaser | null;
+}
+
+/** Wording of the "who bought" line, shared by the user page and the admin view. */
+export function purchasedByLabel(purchasedBy: CreditPurchaser): string {
+  return purchasedBy.isMe ? "Acheté par vous" : `Acheté par ${purchasedBy.name}`;
 }
 
 /**
@@ -95,11 +111,18 @@ export const FREE_FIRST_MEETING_MAX_MINUTES = 30;
 export const DEFAULT_WORKSHOP_MINUTES = 60;
 
 /**
+ * Longest request (decision 2026-11-30): 1 workshop = 1 hour = 1 credit.
+ * Someone who wants more books another workshop ("Demander un autre atelier"),
+ * so each hour is accepted, debited and closed on its own.
+ */
+export const MAX_WORKSHOP_MINUTES = 60;
+
+/**
  * Length the request form starts with: the free duration for a first meeting,
  * otherwise the default workshop, never longer than the chosen slot (or the
- * 8 h server maximum).
+ * 1 h server maximum).
  */
 export function defaultDurationMinutes(isFirst: boolean, slotMinutes?: number): number {
   const base = isFirst ? FREE_FIRST_MEETING_MAX_MINUTES : DEFAULT_WORKSHOP_MINUTES;
-  return slotMinutes === undefined ? base : Math.min(base, slotMinutes, 480);
+  return slotMinutes === undefined ? base : Math.min(base, slotMinutes, MAX_WORKSHOP_MINUTES);
 }
