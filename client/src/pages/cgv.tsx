@@ -1,5 +1,5 @@
 import { LegalPage, LegalSection, ARediger } from "@/components/legal-page";
-import { PLATFORM_NAME, ORGANIZATION_NAME, ORGANIZATION_LEGAL } from "@shared/branding";
+import { PLATFORM_NAME, ORGANIZATION_NAME, ORGANIZATION_LEGAL, CONTACT_EMAIL, CONSUMER_MEDIATOR } from "@shared/branding";
 import { CREDIT_OFFERS } from "@shared/credit-offers";
 import { FREE_FIRST_MEETING_MAX_MINUTES } from "@shared/credits";
 
@@ -25,7 +25,7 @@ const exampleRefund = example ? fmt(((example.credits - 2) * example.priceEuros)
 
 export default function CGV() {
   return (
-    <LegalPage title="Conditions générales de vente" lastUpdated="4 novembre 2026">
+    <LegalPage title="Conditions générales de vente" lastUpdated="30 novembre 2026">
       <LegalSection title="Vendeur et objet">
         <p>
           Les crédits d'ateliers de {PLATFORM_NAME} sont vendus par la{" "}
@@ -45,19 +45,21 @@ export default function CGV() {
             </li>
           ))}
         </ul>
-        <p>Le prix applicable est celui affiché au moment de la commande.</p>
-        <ARediger>
-          Mention TVA : « TVA non applicable » avec l'article du Code général des
-          impôts concerné, ou prix TTC — à confirmer avec le trésorier ou
-          l'expert-comptable.
-        </ARediger>
+        <p>
+          Les prix sont indiqués en euros, toutes taxes comprises : c'est le
+          montant total que vous payez, sans frais supplémentaires. Le prix
+          applicable est celui affiché au moment de la commande.
+        </p>
       </LegalSection>
 
       <LegalSection title="Commande et paiement">
         <p>
           Vous choisissez une offre sur la page « Forfaits », puis vous payez en
-          ligne par carte bancaire sur la page sécurisée de notre prestataire de
-          paiement. La commande est définitive dès que le paiement est accepté :
+          ligne sur la page sécurisée de notre prestataire de paiement, Mollie
+          B.V. (Pays-Bas). Avant de payer, vous cochez la case qui demande à
+          pouvoir utiliser vos crédits tout de suite (voir « Droit de
+          rétractation »), puis vous confirmez le paiement sur la page de Mollie.
+          En payant, vous acceptez les présentes conditions. La commande est définitive dès que le paiement est accepté :
           les crédits apparaissent alors sur votre compte et un récapitulatif
           vous est envoyé par e-mail. {ORGANIZATION_NAME} ne reçoit jamais vos
           numéros de carte.
@@ -67,7 +69,6 @@ export default function CGV() {
           {ORGANIZATION_NAME} pour un règlement effectué hors ligne ; les crédits
           sont alors ajoutés à réception.
         </p>
-        <ARediger>Nom du prestataire de paiement en ligne.</ARediger>
       </LegalSection>
 
       <LegalSection title="Utilisation des crédits">
@@ -83,9 +84,10 @@ export default function CGV() {
 
       <LegalSection title="Annulation d'un atelier">
         <p>
-          Le senior ou son aidant peut annuler un atelier depuis son espace tant
-          qu'il n'a pas eu lieu. Aucun crédit n'est alors décompté. Il en va de même si l'atelier
-          est annulé par {ORGANIZATION_NAME}.
+          Le senior peut annuler un atelier depuis son espace tant qu'il n'a pas
+          eu lieu ; un aidant demande l'annulation à l'équipe. Aucun crédit n'est
+          alors décompté. Il en va de même si l'atelier est annulé par{" "}
+          {ORGANIZATION_NAME}.
         </p>
       </LegalSection>
 
@@ -116,8 +118,8 @@ export default function CGV() {
           page « Mes achats », indiquez vos nom, prénom et adresse e-mail, puis
           cliquez sur « Confirmer la rétractation » : un accusé de réception
           daté vous est envoyé par e-mail. Vous pouvez aussi nous envoyer le
-          formulaire ci-dessous, ou toute déclaration claire, à l'adresse
-          indiquée dans les mentions légales.
+          formulaire ci-dessous, ou toute déclaration claire, à {CONTACT_EMAIL}{" "}
+          ou par courrier à l'adresse ci-dessous.
         </p>
         <p className="rounded-md border p-3 italic">
           À l'attention de {ORGANIZATION_NAME}, {ORGANIZATION_LEGAL.address} :
@@ -130,7 +132,7 @@ export default function CGV() {
           Nous vous remboursons dans les 14 jours suivant votre rétractation, par
           le même moyen de paiement que celui utilisé pour l'achat. Les achats
           enregistrés par l'équipe pour un règlement hors ligne se rétractent en
-          écrivant à {ORGANIZATION_NAME}.
+          écrivant à {CONTACT_EMAIL}.
         </p>
       </LegalSection>
 
@@ -145,16 +147,24 @@ export default function CGV() {
 
       <LegalSection title="Réclamations et médiation">
         <p>
-          Pour toute réclamation, écrivez à {ORGANIZATION_NAME} à l'adresse
-          indiquée dans les mentions légales. Si aucune solution n'est trouvée,
-          vous pouvez saisir gratuitement le médiateur de la consommation
-          ci-dessous.
+          Pour toute réclamation, écrivez à {CONTACT_EMAIL}. Si aucune solution
+          n'est trouvée, vous pouvez saisir gratuitement le médiateur de la
+          consommation ci-dessous.
         </p>
-        <ARediger>
-          Nom, adresse et site du médiateur de la consommation (organisme
-          référencé par la CECMC avec lequel {ORGANIZATION_NAME} a signé une
-          convention).
-        </ARediger>
+        {CONSUMER_MEDIATOR ? (
+          <p>
+            {CONSUMER_MEDIATOR.name}, {CONSUMER_MEDIATOR.address} —{" "}
+            <a href={CONSUMER_MEDIATOR.website} className="text-primary underline" target="_blank" rel="noreferrer">
+              {CONSUMER_MEDIATOR.website}
+            </a>
+          </p>
+        ) : (
+          <ARediger>
+            Nom, adresse et site du médiateur de la consommation (organisme
+            référencé par la CECMC avec lequel {ORGANIZATION_NAME} a signé une
+            convention).
+          </ARediger>
+        )}
       </LegalSection>
 
       <LegalSection title="Droit applicable">

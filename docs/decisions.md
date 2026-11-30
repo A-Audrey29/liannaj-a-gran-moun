@@ -3,6 +3,38 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-11-30 — Mise en conformité des documents légaux avant ouverture
+
+**Contexte.** Sur `main`, les 4 pages légales n'étaient que des encadrés
+« À compléter ». Une version rédigée (branche `feature/pages-legales`, 5/11)
+n'avait jamais été poussée et contenait des erreurs : base « à Francfort »
+alors qu'elle est en us-east-1, aidant présenté comme pouvant annuler un
+atelier (le code le refuse), « convention de stage » pour les jeunes.
+
+**Décisions.**
+- Base Neon laissée en us-east-1 pour l'ouverture : le transfert est légal
+  (Neon via Databricks et Render certifiés Data Privacy Framework, Render
+  signe aussi les clauses contractuelles types) et le dire honnêtement suffit.
+  Migrer vers Francfort le jour de l'ouverture = risque d'incident pour un
+  gain juridique faible. À reconsidérer plus tard, Render et Neon ensemble
+  (les deux doivent être dans la même région, sinon chaque requête traverse
+  l'Atlantique).
+- Signalements : 24 mois après traitement (au lieu de 2 mois promis par le
+  brouillon), purge automatique quotidienne. Raison : repérer un
+  comportement répété envers des mineurs ou des personnes âgées, et ne
+  dépendre d'aucun passage manuel de l'équipe. NPS : 24 mois, même purge.
+- Prix : « toutes taxes comprises » (FEVES ne récupère pas la TVA, décision
+  d'Audrey). Mention exacte du CGI sur les reçus à confirmer par le trésorier.
+- Inscription : case CGU obligatoire, vérifiée côté serveur, sans colonne en
+  base (tout compte créé l'a forcément cochée ; pas de migration le jour J).
+  Si une preuve datée par version des CGU devient nécessaire : ajouter
+  `termsAcceptedAt`.
+- Google Fonts retiré (IP des visiteurs envoyée à Google, et déjà bloqué par
+  la CSP `fontSrc 'self'`) : `@fontsource/inter` servi par le site.
+- Téléphone FEVES et médiateur de la consommation : constantes `null` dans
+  `shared/branding.ts`, affichées « À compléter » tant qu'elles manquent.
+  Pas de vente réelle (clé Mollie live) avant le médiateur.
+
 ## 2026-11-30 — Droit de rétractation : bouton en ligne, prorata, demande expresse
 
 **Contexte.** Depuis le 19/06/2026, tout contrat conclu en ligne doit offrir

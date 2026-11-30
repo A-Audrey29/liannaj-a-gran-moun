@@ -1,5 +1,7 @@
-import { LegalPage, LegalSection, ARediger } from "@/components/legal-page";
-import { PLATFORM_NAME, ORGANIZATION_NAME, ORGANIZATION_LEGAL } from "@shared/branding";
+import { LegalPage, LegalSection } from "@/components/legal-page";
+import { PLATFORM_NAME, ORGANIZATION_NAME, ORGANIZATION_LEGAL, CONTACT_EMAIL } from "@shared/branding";
+import { INACTIVITY_THRESHOLD_YEARS, INACTIVITY_GRACE_DAYS } from "@shared/inactivity";
+import { REPORT_RETENTION_MONTHS, NPS_RETENTION_MONTHS } from "@shared/retention";
 
 /**
  * Politique de confidentialité — articles 12 à 14 du RGPD.
@@ -7,22 +9,27 @@ import { PLATFORM_NAME, ORGANIZATION_NAME, ORGANIZATION_LEGAL } from "@shared/br
  * L'inventaire des données suit prisma/schema.prisma : le mettre à jour à
  * chaque nouveau champ personnel. Durées de conservation : référentiels CNIL
  * (comptes inactifs : 2 ans) et article L123-22 du Code de commerce
- * (pièces comptables : 10 ans).
+ * (pièces comptables : 10 ans). Signalements et NPS : purge automatique
+ * (server/lib/retention.ts), durées dans shared/retention.ts.
+ * Hébergement : base Neon en us-east-1 (vérifié le 2026-11-30) ; Render et
+ * Neon certifiés Data Privacy Framework.
  */
 export default function PolitiqueConfidentialite() {
   return (
-    <LegalPage title="Politique de confidentialité" lastUpdated="4 novembre 2026">
+    <LegalPage title="Politique de confidentialité" lastUpdated="30 novembre 2026">
       <LegalSection title="Responsable du traitement">
         <p>
           La {ORGANIZATION_LEGAL.fullName} ({ORGANIZATION_NAME}),{" "}
           {ORGANIZATION_LEGAL.address}, éditrice de {PLATFORM_NAME}, est
           responsable du traitement des données décrites ci-dessous.
         </p>
-        <ARediger>
-          Adresse e-mail à laquelle écrire pour toute question sur vos données
-          (en attente du nom de domaine), et coordonnées du délégué à la
-          protection des données (DPO) une fois désigné auprès de la CNIL.
-        </ARediger>
+        <p>
+          Pour toute question sur vos données, écrivez à{" "}
+          <a href={`mailto:${CONTACT_EMAIL}`} className="text-primary underline">
+            {CONTACT_EMAIL}
+          </a>{" "}
+          ou par courrier à l'adresse ci-dessus.
+        </p>
       </LegalSection>
 
       <LegalSection title="Données collectées">
@@ -42,7 +49,7 @@ export default function PolitiqueConfidentialite() {
           </li>
           <li>
             <strong>Pour les jeunes</strong> : lycée, identité et e-mail du
-            référent qui valide l'inscription et de la personne de confiance.
+            professeur qui valide l'inscription et de la personne de confiance.
           </li>
           <li>
             <strong>Pour les aidants</strong> : lien avec le senior accompagné.
@@ -92,6 +99,15 @@ export default function PolitiqueConfidentialite() {
           </li>
         </ul>
         <p>
+          Les jeunes qui animent les ateliers sont salariés de{" "}
+          {ORGANIZATION_NAME}. L'historique de leurs ateliers sert aussi à
+          établir leur temps de travail et leur paie :{" "}
+          <strong>exécution du contrat de travail</strong> et{" "}
+          <strong>obligation légale</strong> (droit du travail et déclarations
+          sociales). Les autres données liées à l'emploi (contrat, bulletins de
+          paie) sont gérées par {ORGANIZATION_NAME} en dehors de la plateforme.
+        </p>
+        <p>
           Aucune décision automatisée n'est prise à votre sujet. Les binômes
           sont proposés par l'équipe de {ORGANIZATION_NAME}.
         </p>
@@ -100,16 +116,16 @@ export default function PolitiqueConfidentialite() {
       <LegalSection title="Données concernant les mineurs">
         <p>
           Les jeunes inscrits sont des lycéens, de la seconde à la terminale,
-          dont certains ont moins de 15 ans. Leur inscription est validée par un
-          référent de leur établissement. Leurs appréciations après une
-          rencontre ne sont jamais visibles du senior. Un titulaire de
-          l'autorité parentale peut à tout moment exercer les droits du jeune ou
-          demander la suppression de son compte.
+          dont certains ont moins de 15 ans. Leur inscription est validée par
+          leur professeur. Leurs appréciations après une rencontre ne sont
+          jamais visibles du senior. Un titulaire de l'autorité parentale peut à
+          tout moment exercer les droits du jeune ou demander la suppression de
+          son compte.
         </p>
         <p>
-          Pour chaque jeune mineur, l'accord d'un titulaire de l'autorité
-          parentale est recueilli par écrit, sur papier, avec la convention de
-          stage.
+          Pour chaque jeune mineur, l'autorisation d'un titulaire de l'autorité
+          parentale est recueillie par écrit, sur papier, avec son contrat de
+          travail.
         </p>
       </LegalSection>
 
@@ -118,18 +134,20 @@ export default function PolitiqueConfidentialite() {
           Vos données ne sont ni vendues ni cédées. Elles sont accessibles à
           l'équipe de {ORGANIZATION_NAME}, à votre binôme (prénom, photo,
           présentation, rencontres et messages communs) et aux encadrants
-          concernés (aidant d'un senior, référent d'un jeune) dans la limite de
-          leur rôle.
+          concernés (aidant d'un senior, professeur d'un jeune) dans la limite
+          de leur rôle.
         </p>
         <p>Prestataires techniques :</p>
         <ul className="list-disc space-y-1 pl-5">
           <li>
             <strong>Render</strong> (hébergement de l'application) et{" "}
-            <strong>Neon</strong> (base de données) — serveurs à Francfort
-            (Allemagne). Ces sociétés sont américaines : un accès depuis les
-            États-Unis reste possible, encadré par le cadre de protection des
-            données UE–États-Unis (Data Privacy Framework) ou par les clauses
-            contractuelles types de la Commission européenne.
+            <strong>Neon</strong> (base de données) — sociétés américaines ; la
+            base de données est hébergée aux États-Unis (Virginie). Ce transfert
+            hors de l'Union européenne est encadré : les deux sociétés sont
+            certifiées au cadre de protection des données UE–États-Unis (Data
+            Privacy Framework), reconnu par la Commission européenne, et Render
+            s'engage en plus par les clauses contractuelles types de la
+            Commission.
           </li>
           <li>
             <strong>Brevo</strong> (France) — envoi des e-mails.
@@ -139,18 +157,21 @@ export default function PolitiqueConfidentialite() {
             (Google, Apple, Mozilla) — ils transmettent les notifications sans
             pouvoir en lire le contenu, qui est chiffré.
           </li>
+          <li>
+            <strong>Mollie</strong> (Pays-Bas) — paiement en ligne. Vos
+            coordonnées bancaires sont saisies chez Mollie, jamais chez nous.
+          </li>
         </ul>
-        <ARediger>
-          Prestataire de paiement retenu (nom et pays).
-        </ARediger>
       </LegalSection>
 
       <LegalSection title="Durée de conservation">
         <ul className="list-disc space-y-1 pl-5">
           <li>
             Compte, profil, messages et historique des rencontres : tant que le
-            compte est utilisé. Après 2 ans sans connexion, le compte est
-            supprimé, après un e-mail d'avertissement.
+            compte est utilisé. Après {INACTIVITY_THRESHOLD_YEARS} ans sans
+            connexion, un e-mail d'avertissement est envoyé ; sans connexion dans
+            les {INACTIVITY_GRACE_DAYS} jours qui suivent, le compte est
+            supprimé par l'équipe.
           </li>
           <li>
             Compte dont vous demandez la suppression : supprimé par l'équipe dès
@@ -160,14 +181,16 @@ export default function PolitiqueConfidentialite() {
             Achats et paiements : 10 ans (obligation comptable).
           </li>
           <li>
-            Signalements : classés sans suite, supprimés 2 mois après leur
-            clôture ; suivis d'une sanction ou d'une procédure, conservés
-            jusqu'à la fin de celle-ci, délais de recours compris.
+            Signalements : {REPORT_RETENTION_MONTHS} mois après leur traitement,
+            puis suppression automatique. Cette durée permet de repérer un
+            comportement qui se répète envers des mineurs ou des personnes
+            âgées.
           </li>
           <li>
-            Réponses au questionnaire de satisfaction : 24 mois, pour établir
-            les bilans demandés par nos financeurs. Seules des statistiques
-            anonymes sont gardées ensuite.
+            Réponses au questionnaire de satisfaction : {NPS_RETENTION_MONTHS}{" "}
+            mois, pour établir les bilans demandés par nos financeurs, puis
+            suppression automatique. Seules les statistiques déjà calculées, sans
+            nom, sont gardées ensuite.
           </li>
           <li>Cookie de connexion : 7 jours.</li>
         </ul>
@@ -179,8 +202,7 @@ export default function PolitiqueConfidentialite() {
           récupérer dans un format lisible, vous opposer à leur utilisation ou
           en demander la limitation. Pour un jeune mineur, ces droits peuvent
           aussi être exercés par un titulaire de l'autorité parentale. Écrivez à{" "}
-          {ORGANIZATION_NAME} à l'adresse indiquée plus haut ; nous répondons
-          sous un mois.
+          {CONTACT_EMAIL} ; nous répondons sous un mois.
         </p>
         <p>
           Si vous estimez que vos droits ne sont pas respectés, vous pouvez

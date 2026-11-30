@@ -160,6 +160,18 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   référent, rencontre tenue, 90 jours). Note 0 valide : ne jamais tester
   `score === 0` / `!score`. L'export CSV pour le financeur ne contient aucun
   nom ni e-mail. Détail dans `docs/decisions.md`.
+- **Pages légales** (`client/src/pages/` : mentions, CGU, CGV, confidentialité) :
+  chaque phrase doit rester vraie dans le code (qui annule, durées, hébergeurs).
+  Identité FEVES, téléphone et médiateur dans `shared/branding.ts` (`null` =
+  encadré « À compléter » visible). Base Neon en **us-east-1 (USA)**, pas en
+  Europe : Render et Neon certifiés Data Privacy Framework. Jeunes = salariés
+  FEVES en CDI intermittent. Inscription impossible sans la case CGU
+  (`requireTermsAccepted`, vérifiée par le serveur). Aucune ressource externe
+  dans `client/index.html` (police Inter auto-hébergée, test `aucun-tiers`).
+- **Conservation automatique** : signalements traités et réponses NPS
+  supprimés après 24 mois (`server/lib/retention.ts`, durées dans
+  `shared/retention.ts`, affichées dans la politique). Les signalements
+  `PAYMENT_NOT_CREDITED` ne sont jamais purgés.
 - **Comptes inactifs (RGPD)** : 2 ans sans connexion → e-mail d'avertissement
   automatique (`server/lib/inactivity.ts`), puis 30 jours plus tard le compte
   est « à supprimer » dans l'onglet admin Inactivité. **Jamais de suppression

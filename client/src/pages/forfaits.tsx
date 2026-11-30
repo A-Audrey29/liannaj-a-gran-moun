@@ -186,6 +186,15 @@ export default function Forfaits() {
                 Cochez cette case pour pouvoir acheter.
               </p>
             )}
+            {canBuy && user && (
+              <p className="mt-3 text-gray-800" data-testid="text-forfaits-cgv-acceptance">
+                Vous payez ensuite sur la page sécurisée de Mollie. En payant, vous acceptez les{" "}
+                <Link href="/cgv" className="font-semibold text-primary underline">
+                  conditions générales de vente
+                </Link>
+                .
+              </p>
+            )}
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">

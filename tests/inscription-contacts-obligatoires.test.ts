@@ -11,6 +11,7 @@ const base = {
   firstName: "Eve",
   lastName: "Test",
   validatorEmail: "contact@test.local",
+  acceptTerms: true,
 };
 
 function errorsOf(data: Record<string, unknown>) {
@@ -67,5 +68,22 @@ describe("contact obligatoire à l'inscription", () => {
       referentEmail: "contact@test.local",
     });
     expect(junior.success).toBe(true);
+  });
+});
+
+describe("acceptation des CGU à l'inscription", () => {
+  const complet = { ...base, role: "SENIOR", trustedPersonName: "Marie", trustedPersonEmail: "contact@test.local" };
+
+  it("refuse une inscription sans la case cochée, avec l'erreur sur la case", () => {
+    for (const acceptTerms of [undefined, false]) {
+      const errs = errorsOf({ ...complet, acceptTerms });
+      expect(errs.acceptTerms?.[0]).toMatch(/conditions d'utilisation/);
+    }
+  });
+
+  it("montre aussi les autres erreurs quand la case n'est pas cochée", () => {
+    const errs = errorsOf({ ...base, role: "SENIOR", acceptTerms: false });
+    expect(errs.acceptTerms).toBeDefined();
+    expect(errs.trustedPersonName).toBeDefined();
   });
 });

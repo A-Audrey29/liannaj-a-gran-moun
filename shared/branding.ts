@@ -38,7 +38,20 @@ export const ORGANIZATION_LEGAL = {
   // Établissement SIRET 921 972 592 00023 (avis SIRENE, confirmé le 2026-11-05).
   address: "28 rue Léon Blum, 97111 Morne-à-l'Eau, Guadeloupe",
   publicationDirector: "Françoise Gace, présidente",
-} as const;
+  /**
+   * Téléphone de l'association, obligatoire dans les mentions légales (LCEN,
+   * art. 1-1 III). Ligne de l'association, jamais un numéro personnel.
+   * null = pas encore fourni : la page affiche un encadré « À compléter ».
+   */
+  phone: null as string | null,
+};
+
+/**
+ * Médiateur de la consommation (Code de la consommation L612-1), obligatoire
+ * avant toute vente en ligne réelle. null = pas encore de convention signée :
+ * les CGV affichent un encadré « À compléter ».
+ */
+export const CONSUMER_MEDIATOR: { name: string; address: string; website: string } | null = null;
 
 /** Ligne d'attribution, pour les pieds de page d'e-mail. */
 export const PLATFORM_ATTRIBUTION = `${PLATFORM_NAME} est une plateforme de l'association ${ORGANIZATION_NAME}.`;

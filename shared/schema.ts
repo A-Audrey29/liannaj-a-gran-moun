@@ -198,7 +198,25 @@ export const insertUserBaseSchema = z.object({
   trustedPersonEmail: optionalEmail,
   validatorEmail: z.string().email("Email du validateur requis"),
   categoryIds: z.array(z.string()).optional(),
+  // Checked by requireTermsAccepted (a refinement, so that the other field
+  // errors still show when the box is not ticked).
+  acceptTerms: z.boolean().optional(),
 });
+
+/**
+ * The CGU must be accepted, and the privacy policy shown, at sign-up (RGPD
+ * art. 13: information when data is collected). Enforced by the server: no
+ * account is created without it.
+ */
+export function requireTermsAccepted(data: { acceptTerms?: boolean }, ctx: z.RefinementCtx) {
+  if (data.acceptTerms !== true) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["acceptTerms"],
+      message: "Vous devez accepter les conditions d'utilisation pour vous inscrire",
+    });
+  }
+}
 
 /**
  * Contact required at sign-up: the trusted person (aidant) for a senior, the
@@ -238,7 +256,7 @@ export function requireValidatorContact(
   }
 }
 
-export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).refine(
+export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(
   (data) => data.email.toLowerCase().trim() !== data.validatorEmail.toLowerCase().trim(),
   { message: "Le validateur ne peut pas être vous-même", path: ["validatorEmail"] }
 ).refine(

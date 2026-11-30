@@ -678,7 +678,8 @@ export async function registerRoutes(
       const validationToken = crypto.randomUUID();
       const validationExpiry = new Date(Date.now() + VALIDATION_TOKEN_TTL_MS);
 
-      const { categoryIds, birthDate, ...userData } = data;
+      // acceptTerms is checked by the schema; it is not a column.
+      const { categoryIds, birthDate, acceptTerms: _acceptTerms, ...userData } = data;
 
       const user = await storage.createUser({
         ...userData,
