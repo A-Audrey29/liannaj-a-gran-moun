@@ -35,7 +35,8 @@ import type { NpsEligibilityResponse, NpsReport, NpsResponseEntry, NpsSegment } 
 import type { MeetingHistoryScope, NpsIneligibleReason } from "./storage";
 import { createRecurringAvailabilities, extendRecurringAvailabilities, parseAvailabilityTemplate, lastAvailableEnd, createDateException, deleteAvailability, isWithinAvailability, hasInterventionConflict } from "./lib/availability";
 import { addSSEClient, sendSSEEvent, isUserConnected } from "./lib/sse";
-import { fmtDayNumeric, fmtTime, gpDateTimeToUtc, addDaysISO } from "../shared/dates";
+import { fmtDayNumeric, fmtTime, gpDateTimeToUtc, addDaysISO, gpDayISO, startOfWeekISO } from "../shared/dates";
+import { estMineur, verifierRencontreMineur } from "../shared/mineurs";
 import { PLATFORM_NAME, CONTACT_EMAIL } from "../shared/branding";
 import { TEST_ACCOUNTS, TEST_ACCOUNT_PASSWORD } from "../shared/test-accounts";
 import { sendPushNotification, getVapidPublicKey } from "./lib/push";
@@ -441,7 +442,28 @@ async function validateSlot(
   if (await hasInterventionConflict(juniorId, scheduledDate, durationMinutes)) {
     return "Une autre rencontre est déjà prévue sur ce créneau.";
   }
-  return null;
+  return minorSlotError(juniorId, scheduledDate, durationMinutes);
+}
+
+/**
+ * Règles du travail des mineurs (shared/mineurs.ts) : null si le jeune est
+ * majeur ou si la rencontre les respecte. Compte les rencontres déjà prévues
+ * ou tenues de la semaine (lundi-dimanche, heure de Guadeloupe).
+ */
+async function minorSlotError(
+  juniorId: string,
+  scheduledDate: Date,
+  durationMinutes: number,
+): Promise<string | null> {
+  const junior = await storage.getUser(juniorId);
+  if (!junior || !estMineur(junior.birthDate, scheduledDate)) return null;
+  const lundi = startOfWeekISO(gpDayISO(scheduledDate));
+  const existantes = await storage.getNonCancelledInterventionsForJunior(
+    juniorId,
+    gpDateTimeToUtc(lundi, 0, 0),
+    gpDateTimeToUtc(addDaysISO(lundi, 7), 0, 0),
+  );
+  return verifierRencontreMineur(scheduledDate, durationMinutes, existantes);
 }
 
 const SLOT_CONFLICT_MESSAGE = "Une autre rencontre est déjà prévue sur ce créneau.";

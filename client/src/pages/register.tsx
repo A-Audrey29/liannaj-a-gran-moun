@@ -2,7 +2,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { insertUserBaseSchema, requireValidatorContact, type InsertUser, type Category } from "@shared/schema";
+import { insertUserBaseSchema, requireValidatorContact, juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR, type InsertUser, type Category } from "@shared/schema";
 import { PLATFORM_NAME } from "@shared/branding";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -29,7 +29,7 @@ const registerSchema = insertUserBaseSchema.extend({
 }).refine(
   (data) => data.password === data.confirmPassword,
   { message: "Les mots de passe ne correspondent pas", path: ["confirmPassword"] }
-).superRefine(requireValidatorContact);
+).superRefine(requireValidatorContact).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR);
 
 // Human names of the fields, to say WHERE the problem is in the summary.
 const FIELD_LABELS: Record<string, string> = {

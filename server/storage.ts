@@ -269,6 +269,8 @@ export interface IStorage {
     to?: Date,
     client?: Prisma.TransactionClient
   ): Promise<Intervention[]>;
+  /** Rencontres du jeune hors annulées (prévues ou tenues) entre deux dates. */
+  getNonCancelledInterventionsForJunior(juniorId: string, from: Date, to: Date): Promise<Intervention[]>;
   deleteAndCreateAvailabilities(
     deleteIds: string[],
     createData: { userId: string; startAt: Date; endAt: Date; kind: "AVAILABLE" | "UNAVAILABLE" }[],
@@ -834,6 +836,16 @@ class DatabaseStorage implements IStorage {
         ...(from || to
           ? { scheduledDate: { ...(from ? { gte: from } : {}), ...(to ? { lte: to } : {}) } }
           : {}),
+      },
+    });
+  }
+
+  async getNonCancelledInterventionsForJunior(juniorId: string, from: Date, to: Date): Promise<Intervention[]> {
+    return prisma.intervention.findMany({
+      where: {
+        status: { not: "CANCELLED" },
+        relation: { juniorId },
+        scheduledDate: { gte: from, lt: to },
       },
     });
   }

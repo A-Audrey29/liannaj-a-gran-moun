@@ -19,6 +19,8 @@ import { Calendar as CalendarWidget } from "@/components/ui/calendar";
 import { Calendar, Plus, Trash2, AlertTriangle, CalendarPlus } from "lucide-react";
 import type { Availability, AvailabilityTemplate } from "@shared/schema";
 import { fmtDayLong, fmtTime, gpDecimalHour, JOURS_LONGS } from "@/lib/availability-format";
+import { useAuth } from "@/hooks/use-auth";
+import { estMineur, jourInterdit, MINEUR_HEURE_DEBUT, MINEUR_HEURE_FIN } from "@shared/mineurs";
 import { gpDateTimeToUtc, gpDayISO, todayISO, addDaysISO, fmtDayLongMonth } from "@shared/dates";
 
 const GRID_START_HOUR = 8;
@@ -53,7 +55,19 @@ function scrollToSection(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+/** Le jeune connecté est-il mineur ? (date inconnue = oui, comme côté serveur) */
+function useEstMineur(): boolean {
+  const { user } = useAuth();
+  return estMineur(user?.birthDate ? new Date(user.birthDate) : null, new Date());
+}
+
+const HEURE_MIN = `${String(MINEUR_HEURE_DEBUT).padStart(2, "0")}:00`;
+const HEURE_MAX = `${String(MINEUR_HEURE_FIN).padStart(2, "0")}:00`;
+/** Horaire hors 6 h-22 h ? (chaînes "HH:MM", comparables telles quelles) */
+const horsPlageMineur = (hhmm: string) => hhmm < HEURE_MIN || hhmm > HEURE_MAX;
+
 export default function DisponibilitesTab() {
+  const mineur = useEstMineur();
   const { data: availabilities, isLoading } = useQuery<Availability[]>({
     queryKey: ["/api/availabilities/me"],
   });
@@ -74,6 +88,11 @@ export default function DisponibilitesTab() {
           <p className="text-sm text-[#5b3a94]">
             Indiquez vos jours et horaires habituels. Les séniors et l'équipe verront quand vous êtes disponible pour demander un atelier.
           </p>
+          {mineur && (
+            <p className="text-sm text-[#5b3a94] mt-2" data-testid="text-mineur-regles">
+              Vous avez moins de 18 ans : pas d'atelier le dimanche ni les jours fériés, et seulement entre 6 h et 22 h. Ces moments sont grisés.
+            </p>
+          )}
         </CardContent>
       </Card>
 
@@ -112,6 +131,7 @@ interface TemplateResponse {
 
 function RecurringForm() {
   const { toast } = useToast();
+  const mineur = useEstMineur();
   const [enabled, setEnabled] = useState<Record<number, boolean>>({});
   const [times, setTimes] = useState<Record<number, { start: string; end: string }>>({});
   const [weeks, setWeeks] = useState(4);
@@ -143,7 +163,7 @@ function RecurringForm() {
 
   const submit = useMutation({
     mutationFn: async () => {
-      const slots = DAY_ORDER.filter((dow) => enabled[dow]).map((dow) => ({
+      const slots = DAY_ORDER.filter((dow) => enabled[dow] && !(mineur && dow === 0)).map((dow) => ({
         dayOfWeek: dow,
         startTime: times[dow]?.start || "09:00",
         endTime: times[dow]?.end || "12:00",
@@ -173,7 +193,16 @@ function RecurringForm() {
       toast({ title: "Impossible de prolonger", description: apiErrorMessage(err, "Réessayez dans un instant."), variant: "destructive" }),
   });
 
-  const anyEnabled = DAY_ORDER.some((dow) => enabled[dow]);
+  const anyEnabled = DAY_ORDER.some((dow) => enabled[dow] && !(mineur && dow === 0));
+  // Un horaire hors 6 h-22 h bloque l'enregistrement (mineur seulement).
+  const horaireInvalide =
+    mineur &&
+    DAY_ORDER.some(
+      (dow) =>
+        dow !== 0 &&
+        enabled[dow] &&
+        (horsPlageMineur(times[dow]?.start || "09:00") || horsPlageMineur(times[dow]?.end || "12:00"))
+    );
 
   return (
     <Card className="rounded-2xl border-0 shadow-sm">
@@ -232,21 +261,28 @@ function RecurringForm() {
         </div>
 
         <div className="space-y-3">
-          {DAY_ORDER.map((dow) => (
-            <div key={dow} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-2 border-b border-border/50 last:border-0">
+          {DAY_ORDER.map((dow) => {
+            const interdit = mineur && dow === 0;
+            return (
+            <div key={dow} className={`flex flex-wrap items-center gap-x-4 gap-y-2 py-2 border-b border-border/50 last:border-0 ${interdit ? "opacity-60" : ""}`}>
               <Switch
-                checked={!!enabled[dow]}
+                checked={!!enabled[dow] && !interdit}
+                disabled={interdit}
+                aria-label={`${JOURS_LONGS[dow]}`}
                 onCheckedChange={(v) => setEnabled((prev) => ({ ...prev, [dow]: v }))}
                 data-testid={`switch-day-${dow}`}
               />
               <span className="w-24 shrink-0 text-sm font-medium">{JOURS_LONGS[dow]}</span>
-              {enabled[dow] && (
+              {interdit && <span className="text-xs text-muted-foreground">Repos obligatoire (moins de 18 ans)</span>}
+              {enabled[dow] && !interdit && (
                 <div className="flex items-center gap-2">
                   <Input
                     type="time"
                     value={times[dow]?.start || "09:00"}
                     onChange={(e) => setTimes((prev) => ({ ...prev, [dow]: { start: e.target.value, end: prev[dow]?.end || "12:00" } }))}
                     className="w-28"
+                    min={mineur ? HEURE_MIN : undefined}
+                    max={mineur ? HEURE_MAX : undefined}
                     data-testid={`input-start-${dow}`}
                   />
                   <span className="text-muted-foreground text-sm">à</span>
@@ -255,18 +291,26 @@ function RecurringForm() {
                     value={times[dow]?.end || "12:00"}
                     onChange={(e) => setTimes((prev) => ({ ...prev, [dow]: { start: prev[dow]?.start || "09:00", end: e.target.value } }))}
                     className="w-28"
+                    min={mineur ? HEURE_MIN : undefined}
+                    max={mineur ? HEURE_MAX : undefined}
                     data-testid={`input-end-${dow}`}
                   />
                 </div>
               )}
             </div>
-          ))}
+            );
+          })}
         </div>
+        {horaireInvalide && (
+          <p className="text-sm text-destructive mt-3" role="alert" data-testid="text-horaire-mineur">
+            Moins de 18 ans : les horaires doivent rester entre 6 h et 22 h.
+          </p>
+        )}
 
         <Button
           className="mt-4 rounded-full bg-primary hover:bg-primary/90 text-white"
           onClick={() => submit.mutate()}
-          disabled={submit.isPending || !anyEnabled}
+          disabled={submit.isPending || !anyEnabled || horaireInvalide}
           data-testid="button-save-recurring"
         >
           {submit.isPending ? "Enregistrement..." : "Enregistrer mon planning"}
@@ -288,6 +332,7 @@ function localDayKey(d: Date): string {
 
 function CalendarView({ availabilities }: { availabilities: Availability[] }) {
   const { toast } = useToast();
+  const mineur = useEstMineur();
   const [selected, setSelected] = useState<Date | undefined>(new Date());
   const [newStart, setNewStart] = useState("09:00");
   const [newEnd, setNewEnd] = useState("12:00");
@@ -363,6 +408,7 @@ function CalendarView({ availabilities }: { availabilities: Availability[] }) {
           <CalendarWidget
             mode="single"
             weekStartsOn={1}
+            disabled={mineur ? (d: Date) => jourInterdit(localDayKey(d)) : undefined}
             selected={selected}
             onSelect={setSelected}
             modifiers={{ available: availableDays, unavailable: unavailableDays }}
@@ -388,6 +434,8 @@ function CalendarView({ availabilities }: { availabilities: Availability[] }) {
                       id="new-slot-start"
                       type="time"
                       value={newStart}
+                      min={mineur ? HEURE_MIN : undefined}
+                      max={mineur ? HEURE_MAX : undefined}
                       onChange={(e) => setNewStart(e.target.value)}
                       className="w-28"
                       data-testid="input-new-slot-start"
@@ -399,6 +447,8 @@ function CalendarView({ availabilities }: { availabilities: Availability[] }) {
                       id="new-slot-end"
                       type="time"
                       value={newEnd}
+                      min={mineur ? HEURE_MIN : undefined}
+                      max={mineur ? HEURE_MAX : undefined}
                       onChange={(e) => setNewEnd(e.target.value)}
                       className="w-28"
                       data-testid="input-new-slot-end"
@@ -408,7 +458,7 @@ function CalendarView({ availabilities }: { availabilities: Availability[] }) {
                     size="sm"
                     className="rounded-full"
                     onClick={() => selected && addMutation.mutate({ date: selected, startTime: newStart, endTime: newEnd })}
-                    disabled={addMutation.isPending || newEnd <= newStart}
+                    disabled={addMutation.isPending || newEnd <= newStart || (mineur && (horsPlageMineur(newStart) || horsPlageMineur(newEnd)))}
                     data-testid="button-add-slot"
                   >
                     <Plus className="w-4 h-4 mr-1" /> Ajouter
