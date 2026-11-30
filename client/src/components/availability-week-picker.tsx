@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CalendarClock, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Availability, Intervention } from "@shared/schema";
+import { estMineur, jourInterdit, zonesAutoriseesMineur } from "@shared/mineurs";
 import { mergeAvailabilities, overlaps, type Interval } from "@shared/availability";
 import {
   addDaysISO,
@@ -26,6 +27,8 @@ export interface FreeSlot {
 interface Props {
   juniorId: string;
   juniorName: string;
+  /** Date de naissance du jeune : s'il est mineur, les zones interdites sont grisées. */
+  juniorBirthDate?: string | null;
   /** Rencontres déjà planifiées sur la relation — affichées et soustraites. */
   interventions: Intervention[];
   /** null quand l'utilisateur ne peut pas proposer (lecture seule). */
@@ -56,7 +59,7 @@ function subtractBusy(free: Interval[], busy: Interval[]): Interval[] {
   return result.filter((s) => s.endAt.getTime() - s.startAt.getTime() >= 30 * 60_000);
 }
 
-export default function AvailabilityWeekPicker({ juniorId, juniorName, interventions, onPickSlot }: Props) {
+export default function AvailabilityWeekPicker({ juniorId, juniorName, juniorBirthDate, interventions, onPickSlot }: Props) {
   const [weekStart, setWeekStart] = useState(() => startOfWeekISO(todayISO()));
   const [pickedSlot, setPickedSlot] = useState<FreeSlot | null>(null);
 
@@ -74,8 +77,11 @@ export default function AvailabilityWeekPicker({ juniorId, juniorName, intervent
       return { startAt, endAt: new Date(startAt.getTime() + i.durationMinutes * 60_000) };
     });
 
+  const mineur = estMineur(juniorBirthDate ? new Date(juniorBirthDate) : null, new Date());
   const merged = mergeAvailabilities(availabilities || []);
-  const freeSlots = subtractBusy(merged, busy).filter((s) => s.endAt.getTime() > Date.now());
+  // Un mineur ne peut pas travailler le dimanche, les jours fériés ni hors 6 h-22 h :
+  // on ne propose pas ces créneaux (le serveur les refuserait).
+  const freeSlots = subtractBusy(mineur ? zonesAutoriseesMineur(merged) : merged, busy).filter((s) => s.endAt.getTime() > Date.now());
 
   const slotsByDay = new Map<string, Interval[]>();
   for (const slot of freeSlots) {
@@ -143,6 +149,7 @@ export default function AvailabilityWeekPicker({ juniorId, juniorName, intervent
                 const slots = slotsByDay.get(day) || [];
                 const taken = busyByDay.get(day) || [];
                 const isToday = day === todayISO();
+                const repos = mineur && jourInterdit(day);
                 const isSelectedDay = pickedSlot ? gpDayISO(pickedSlot.startAt) === day : false;
                 return (
                   <div key={day} className="min-w-0">
@@ -181,7 +188,16 @@ export default function AvailabilityWeekPicker({ juniorId, juniorName, intervent
                         </div>
                       ))}
                       {slots.length === 0 && taken.length === 0 && (
-                        <div className="rounded-lg bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">—</div>
+                        repos ? (
+                          <div
+                            className="rounded-lg bg-muted px-2 py-1.5 text-xs text-muted-foreground"
+                            data-testid={`slot-repos-${day}`}
+                          >
+                            Repos (mineur)
+                          </div>
+                        ) : (
+                          <div className="rounded-lg bg-muted/40 px-2 py-1.5 text-xs text-muted-foreground">—</div>
+                        )
                       )}
                     </div>
                   </div>
@@ -189,6 +205,11 @@ export default function AvailabilityWeekPicker({ juniorId, juniorName, intervent
               })}
             </div>
 
+            {mineur && (
+              <p className="text-xs text-muted-foreground mt-4" data-testid="text-mineur-info">
+                {juniorName} est mineur(e) : pas de rencontre le dimanche ni les jours fériés, et seulement entre 6 h et 22 h.
+              </p>
+            )}
             {!hasAnySlotThisWeek && (
               <p className="text-sm text-muted-foreground mt-4">
                 Aucun créneau libre cette semaine. Utilisez les flèches pour changer de semaine.

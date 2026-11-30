@@ -216,6 +216,7 @@ export default function RelationDetail() {
         <AvailabilityWeekPicker
           juniorId={relation.juniorId}
           juniorName={relation.junior.firstName}
+          juniorBirthDate={relation.junior.birthDate}
           interventions={relation.interventions}
           onPickSlot={canPropose || canProposeFirst ? setPickedSlot : null}
         />

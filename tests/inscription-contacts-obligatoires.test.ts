@@ -64,6 +64,7 @@ describe("contact obligatoire à l'inscription", () => {
     const junior = insertUserSchema.safeParse({
       ...base,
       role: "JUNIOR",
+      birthDate: "2009-03-02",
       referentLastName: "Dupont",
       referentEmail: "contact@test.local",
     });
