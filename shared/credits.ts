@@ -46,6 +46,15 @@ export interface CreditBalanceResponse {
   available: number;
 }
 
+/**
+ * Who paid for a purchase line. `isMe` lets the page say "vous" without ever
+ * sending the payer's id.
+ */
+export interface CreditPurchaser {
+  name: string;
+  isMe: boolean;
+}
+
 /** A ledger line as shown to seniors and referents (no internal ids). */
 export interface CreditHistoryEntry {
   id: string;
@@ -53,6 +62,13 @@ export interface CreditHistoryEntry {
   amount: number;
   reason: string | null;
   createdAt: string;
+  /** Only for a purchase whose payer is known; null otherwise. */
+  purchasedBy: CreditPurchaser | null;
+}
+
+/** Wording of the "who bought" line, shared by the user page and the admin view. */
+export function purchasedByLabel(purchasedBy: CreditPurchaser): string {
+  return purchasedBy.isMe ? "Acheté par vous" : `Acheté par ${purchasedBy.name}`;
 }
 
 /**

@@ -12,6 +12,16 @@ import { FREE_FIRST_MEETING_MAX_MINUTES } from "../shared/credits";
 import { NPS_COOLDOWN_DAYS, NPS_SEGMENTS, type NpsSegment } from "../shared/nps";
 import { effectiveWarnedAt, householdActivity, type HouseholdMember } from "../shared/inactivity";
 
+/**
+ * The payment behind a purchase line, with the person who paid. For an online
+ * purchase that is the buyer (senior or aidant); for a payment entered by an
+ * admin, the user the payment was entered for, not the admin.
+ */
+export type LedgerPayment = { user: { id: string; firstName: string; lastName: string } };
+const LEDGER_PAYMENT_INCLUDE = {
+  select: { user: { select: { id: true, firstName: true, lastName: true } } },
+} as const;
+
 /** An inactive account with its household activity already resolved. */
 export type InactiveUser = User & {
   lastActivityAt: Date;
@@ -302,9 +312,10 @@ export interface IStorage {
   getPayments(): Promise<(PaymentRecord & { user: User })[]>;
   getPaymentByExternalId(externalPaymentId: string): Promise<PaymentRecord | null>;
   getCreditBalance(seniorId: string): Promise<number>;
-  getCreditLedger(seniorId: string): Promise<CreditLedger[]>;
+  /** Ledger with, for a purchase, the person who paid (the payment's user). */
+  getCreditLedger(seniorId: string): Promise<(CreditLedger & { paymentRecord: LedgerPayment | null })[]>;
   /** Ledger with who triggered each line: admin view only (adjustment audit). */
-  getCreditLedgerWithAuthor(seniorId: string): Promise<(CreditLedger & { triggeredBy: { firstName: string; lastName: string } | null })[]>;
+  getCreditLedgerWithAuthor(seniorId: string): Promise<(CreditLedger & { paymentRecord: LedgerPayment | null; triggeredBy: { firstName: string; lastName: string } | null })[]>;
   /**
    * Admin adds (amount > 0) or removes (amount < 0) credits by hand. Under the
    * same per-senior lock as booking: a removal can never take credits already
@@ -1099,10 +1110,11 @@ class DatabaseStorage implements IStorage {
     return (await computeCredits(prisma, seniorId)).balance;
   }
 
-  async getCreditLedger(seniorId: string): Promise<CreditLedger[]> {
+  async getCreditLedger(seniorId: string) {
     return prisma.creditLedger.findMany({
       where: { seniorId },
       orderBy: { createdAt: "desc" },
+      include: { paymentRecord: LEDGER_PAYMENT_INCLUDE },
     });
   }
 
@@ -1110,7 +1122,10 @@ class DatabaseStorage implements IStorage {
     return prisma.creditLedger.findMany({
       where: { seniorId },
       orderBy: { createdAt: "desc" },
-      include: { triggeredBy: { select: { firstName: true, lastName: true } } },
+      include: {
+        triggeredBy: { select: { firstName: true, lastName: true } },
+        paymentRecord: LEDGER_PAYMENT_INCLUDE,
+      },
     });
   }
 

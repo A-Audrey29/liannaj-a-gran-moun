@@ -28,11 +28,11 @@ import {
 } from "./lib/email-templates";
 import { accountDeletionRequestSchema, insertUserSchema, createRelationSchema, insertInterventionSchema, feedbackSchema, createPaymentSchema, checkoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, createAdminSchema, insertReportSchema, createAvailabilitySchema, createRecurringAvailabilitiesSchema, extendAvailabilitiesSchema, createDateExceptionSchema, updateUserCategoriesSchema, meetingHistoryQuerySchema, npsSchema, npsQuerySchema, creditsQuerySchema, creditAdjustmentSchema, checkoutStatusQuerySchema, validateRegistrationSchema, refuseRegistrationSchema, COMPLETED_STATUSES } from "../shared/schema";
 import { creditOwnerId, creditAdjustmentReason } from "../shared/credits";
-import type { AdminCreditLedgerEntry, CreditBalanceResponse, CreditHistoryEntry, CheckoutStatusResponse } from "../shared/credits";
+import type { AdminCreditLedgerEntry, CreditBalanceResponse, CreditHistoryEntry, CreditPurchaser, CheckoutStatusResponse } from "../shared/credits";
 import type { MeetingHistoryEntry, MeetingHistoryResponse, MeetingHistorySummary, Role } from "../shared/schema";
 import { buildNpsReport, npsCategory } from "../shared/nps";
 import type { NpsEligibilityResponse, NpsReport, NpsResponseEntry, NpsSegment } from "../shared/nps";
-import type { MeetingHistoryScope, NpsIneligibleReason } from "./storage";
+import type { LedgerPayment, MeetingHistoryScope, NpsIneligibleReason } from "./storage";
 import { createRecurringAvailabilities, extendRecurringAvailabilities, parseAvailabilityTemplate, lastAvailableEnd, createDateException, deleteAvailability, isWithinAvailability, hasInterventionConflict } from "./lib/availability";
 import { addSSEClient, sendSSEEvent, isUserConnected } from "./lib/sse";
 import { fmtDayNumeric, fmtTime, gpDateTimeToUtc, addDaysISO, gpDayISO, startOfWeekISO } from "../shared/dates";
@@ -505,6 +505,21 @@ async function deleteUserAccount(user: { id: string; profilePhoto: string | null
   await storage.deleteUser(user.id);
   // Its open sessions go too (deserializeUser would refuse them anyway).
   await destroyUserSessions(user.id);
+}
+
+/**
+ * Who paid for a purchase line, for the history. Only purchases have one, and
+ * only when the payment is still linked (a deleted payer leaves no name, the
+ * line then just shows no buyer). The payer's id never leaves the server:
+ * `isMe` is computed here.
+ */
+function purchasedByOf(
+  entry: { type: string; paymentRecord: LedgerPayment | null },
+  viewerId: string,
+): CreditPurchaser | null {
+  if (entry.type !== "PURCHASE" || !entry.paymentRecord) return null;
+  const payer = entry.paymentRecord.user;
+  return { name: `${payer.firstName} ${payer.lastName}`, isMe: payer.id === viewerId };
 }
 
 /**
@@ -3358,13 +3373,14 @@ export async function registerRoutes(
       const seniorId = await resolveCreditSenior(req, res);
       if (!seniorId) return;
       const ledger = await storage.getCreditLedger(seniorId);
-      // Internal ids (admin who triggered it, payment, intervention) stay server-side.
+      // Internal ids (admin who triggered it, payment, intervention, payer) stay server-side.
       const history: CreditHistoryEntry[] = ledger.map((entry) => ({
         id: entry.id,
         type: entry.type,
         amount: entry.amount,
         reason: entry.reason,
         createdAt: entry.createdAt.toISOString(),
+        purchasedBy: purchasedByOf(entry, req.user!.id),
       }));
       res.json(history);
     } catch (err) {
@@ -3387,6 +3403,7 @@ export async function registerRoutes(
         amount: entry.amount,
         reason: entry.reason,
         createdAt: entry.createdAt.toISOString(),
+        purchasedBy: purchasedByOf(entry, req.user!.id),
         externalReference: entry.externalReference,
         adminNote: entry.adminNote,
         triggeredByName: entry.triggeredBy ? `${entry.triggeredBy.firstName} ${entry.triggeredBy.lastName}` : null,
