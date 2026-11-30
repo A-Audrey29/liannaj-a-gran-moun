@@ -119,6 +119,13 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
 - **Branding**: nom produit = "Lyannaj" (pas "liannaj"), centralisé dans
   `shared/branding.ts`. FEVES = l'association porteuse, Lyannaj = la
   plateforme ; e-mails signés Lyannaj, FEVES créditée en pied de page.
+  Onglet, nom de la PWA (`manifest.json`) et notifications disent « Lyannaj ».
+  Le favicon vient de l'icône d'appli (`icons/icon-512x512.png`), jamais celui
+  de Replit (3 carrés orange, gabarit d'origine) : garde-fou
+  `tests/identite-visuelle.test.ts`. Le service worker sert les `.png` depuis
+  son cache d'abord : **tout changement d'icône impose de changer
+  `CACHE_NAME` dans `client/public/sw.js`** (et `?v=` sur le lien du favicon),
+  sinon les visiteurs existants gardent l'ancienne image.
 - **Ateliers**: catégories d'intérêt = "ateliers", source unique
   `shared/ateliers.ts`.
 - **Paiement**: jamais d'appel direct à l'API Mollie dans routes/webhook —
