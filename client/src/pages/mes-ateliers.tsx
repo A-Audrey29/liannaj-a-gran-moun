@@ -7,7 +7,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AlertTriangle, ArrowLeft, BookOpen } from "lucide-react";
 import { BuyAteliersButton } from "@/components/credit-offers-card";
 import { WithdrawalSection } from "@/components/withdrawal-section";
-import { canBuyCredits, type CreditBalanceResponse, type CreditHistoryEntry } from "@shared/credits";
+import { canBuyCredits, purchasedByLabel, type CreditBalanceResponse, type CreditHistoryEntry } from "@shared/credits";
 
 function formatDate(d: string | Date) {
   return new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric" });
@@ -141,6 +141,11 @@ export default function MesAteliers() {
               <div>
                 <p className="text-sm font-medium">{MOVEMENT_LABEL[entry.type]}</p>
                 <p className="text-xs text-muted-foreground">{entry.reason}</p>
+                {entry.purchasedBy && (
+                  <p className="text-xs text-muted-foreground" data-testid={`text-purchased-by-${entry.id}`}>
+                    {purchasedByLabel(entry.purchasedBy)}
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground mt-0.5">{formatDate(entry.createdAt)}</p>
               </div>
               <span className={`text-sm font-bold shrink-0 ${entry.amount > 0 ? "text-green-700" : "text-primary"}`}>

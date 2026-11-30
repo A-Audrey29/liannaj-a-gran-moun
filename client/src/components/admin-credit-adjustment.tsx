@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { CREDIT_ADJUSTMENT_MAX } from "@shared/schema";
-import type { AdminCreditLedgerEntry } from "@shared/credits";
+import { purchasedByLabel, type AdminCreditLedgerEntry } from "@shared/credits";
 
 const TYPE_LABELS: Record<AdminCreditLedgerEntry["type"], string> = {
   PURCHASE: "Achat",
@@ -189,7 +189,9 @@ export default function CreditAdjustmentPanel({ seniorId, seniorName }: { senior
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {new Date(e.createdAt).toLocaleDateString("fr-FR")}
-                  {e.triggeredByName && ` · par ${e.triggeredByName}`}
+                  {e.purchasedBy && ` · ${purchasedByLabel(e.purchasedBy)}`}
+                  {/* Online purchase: the buyer is also who triggered it, say it once. */}
+                  {e.triggeredByName && e.triggeredByName !== e.purchasedBy?.name && ` · par ${e.triggeredByName}`}
                   {e.externalReference && ` · réf. ${e.externalReference}`}
                 </div>
                 {e.adminNote && <p className="text-xs mt-1 italic">« {e.adminNote} »</p>}
