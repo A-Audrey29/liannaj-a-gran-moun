@@ -3,6 +3,58 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-11-30 — Refus par le jeune, annulation par le sénior / l'aidant
+
+**Contexte.** Le jeune est payé en CDI intermittent : un atelier qu'il accepte
+l'engage. Avant, le jeune ne pouvait ni refuser (son bouton « Refuser » de la
+fiche relation appelait `/cancel`, qui lui répondait 403), le sénior n'avait
+aucun bouton d'annulation (seul l'admin en avait un), l'aidant ne pouvait pas
+annuler et n'était pas prévenu quand le jeune acceptait.
+
+**Décision.** Règles dans `shared/meeting-check.ts` (`canJuniorDecline`,
+`canHouseholdCancel`), appliquées par le serveur et l'écran :
+- jeune : refuse une demande `PROPOSED` (`PATCH /decline`, motif obligatoire) ;
+  accepter passe par une seconde confirmation qui l'avertit qu'il ne pourra
+  plus annuler ; une fois `CONFIRMED`, seul l'admin annule ;
+- sénior / aidant : `PROPOSED` toujours, `CONFIRMED` jusqu'à 48 h avant le
+  début (re-vérifié dans l'UPDATE, pas seulement avant) ;
+- admin : toujours.
+Le motif du jeune va **seulement** à l'admin et à ses professeurs
+(notification, e-mail pour le professeur, historique) ; sénior et aidants
+apprennent qu'il ne peut pas et reçoivent un lien « Proposer une autre date ».
+Les aidants actifs sont prévenus des réponses du jeune comme le sénior.
+
+**Trace.** Table `InterventionCancellation` (qui, quand, motif), pas des
+colonnes d'`Intervention` : même raison que le NPS, les routes qui renvoient
+une rencontre au sénior la sérialiseraient en entier. `scopeFeedback` vide le
+motif pour tout autre lecteur que l'admin et le professeur. Migration
+`20261130120000_intervention_cancellation` (table nouvelle, `down.sql` =
+`DROP TABLE`) — **à appliquer sur Neon** avant le déploiement.
+
+**Alternatives écartées.** Laisser le jeune annuler après acceptation
+(décision FEVES : non, l'admin s'en charge). Envoyer le motif au sénior
+(décision FEVES : non, admin et professeur seulement).
+
+## 2026-11-30 — Un atelier dure 1 h au plus ; « Demander un autre atelier »
+
+**Contexte.** Une demande avait une durée libre de 30 min à 8 h et ne coûtait
+qu'un crédit : 3 h d'atelier coûtaient autant qu'1 h. FEVES veut qu'un senior
+ou son aidant puisse demander plusieurs ateliers d'affilée.
+
+**Décision.** 1 atelier = 1 h au plus = 1 crédit (`MAX_WORKSHOP_MINUTES`,
+`shared/credits.ts`, appliqué par les deux schémas Zod de création). Pour plus
+de temps, on fait une autre demande. Après l'envoi, le formulaire reste
+ouvert sur « Atelier demandé » avec « Demander un autre atelier » : il
+repart juste après l'atelier précédent dans le même créneau (même lieu,
+prestations à rechoisir) ; si le créneau n'a plus 30 min libres, il se ferme
+et invite à choisir un autre créneau. Aucune limite par jour (choix d'Audrey).
+
+**Alternatives écartées.** Un panier (plusieurs ateliers envoyés ensemble) :
+plus lourd (nouvel écran, acceptation partielle par le jeune, crédits
+réservés en bloc) pour le même résultat. Chaque atelier reste une rencontre
+indépendante : le jeune accepte, le crédit est débité et la rencontre est
+clôturée atelier par atelier.
+
 ## 2026-11-25 — Ajustement manuel des crédits par l'admin
 
 **Contexte.** Un remboursement se fait dans Mollie (ou par virement Qonto),

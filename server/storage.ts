@@ -82,6 +82,17 @@ export { FREE_FIRST_MEETING_MAX_MINUTES };
 /** Planned and not yet held: these meetings reserve a credit. */
 const RESERVING_STATUSES = ["PROPOSED", "CONFIRMED"] as const;
 
+/**
+ * Who cancels, why, and what they may still cancel (shared/meeting-check.ts):
+ * `confirmedStartingAfter` undefined = a confirmed meeting is out of reach,
+ * null = any confirmed meeting (admin), a date = only if it starts after it.
+ */
+export type CancellationTrace = {
+  byId: string;
+  reason?: string | null;
+  allowed: { proposed: boolean; confirmedStartingAfter?: Date | null };
+};
+
 type CreditsDb = Prisma.TransactionClient | typeof prisma;
 
 /**
@@ -122,12 +133,16 @@ async function computeCredits(db: CreditsDb, seniorId: string): Promise<{ balanc
 export type MeetingHistoryRow = Intervention & {
   relation: Relation & { senior: User; junior: User };
   completedBy: { firstName: string; lastName: string; role: User["role"] } | null;
+  cancellation:
+    | { createdAt: Date; reason: string | null; cancelledBy: { firstName: string; lastName: string; role: User["role"] } | null }
+    | null;
 };
 
 export interface IStorage {
   getUser(id: string): Promise<User | null>;
   getUserByEmail(email: string): Promise<User | null>;
   getReferentsBySeniorId(seniorId: string): Promise<User[]>;
+  getTeachersOfStudent(studentId: string): Promise<User[]>;
   getUserByValidationToken(token: string): Promise<User | null>;
   /**
    * Activates a senior and creates their aidant (REFERENT_SENIOR) account in
@@ -230,7 +245,7 @@ export interface IStorage {
    * meeting was closed meanwhile (e.g. marked done by another admin), so a
    * debited meeting can never end up CANCELLED.
    */
-  cancelIntervention(id: string): Promise<Intervention | null>;
+  cancelIntervention(id: string, trace?: CancellationTrace): Promise<Intervention | null>;
   /** PROPOSED -> CONFIRMED, conditionally: null if cancelled meanwhile. */
   confirmIntervention(id: string): Promise<Intervention | null>;
   getPendingFeedbackInterventions(userId: string): Promise<(Intervention & { relation: Relation })[]>;
@@ -477,6 +492,11 @@ class DatabaseStorage implements IStorage {
 
   async markInactivityWarned(userId: string, at: Date): Promise<void> {
     await prisma.user.update({ where: { id: userId }, data: { inactivityWarnedAt: at } });
+  }
+
+  async getTeachersOfStudent(studentId: string): Promise<User[]> {
+    const links = await prisma.teacherStudent.findMany({ where: { studentId }, include: { teacher: true } });
+    return links.map((l) => l.teacher);
   }
 
   async getReferentsBySeniorId(seniorId: string): Promise<User[]> {
@@ -1243,14 +1263,32 @@ class DatabaseStorage implements IStorage {
     return computeCredits(prisma, seniorId);
   }
 
-  async cancelIntervention(id: string): Promise<Intervention | null> {
+  async cancelIntervention(id: string, trace?: CancellationTrace): Promise<Intervention | null> {
+    // Conditions re-checked inside the UPDATE: a junior accepting at the same
+    // moment, or the 48 h deadline passing, makes the cancellation a no-op.
+    const allowed = trace?.allowed ?? { proposed: true, confirmedStartingAfter: null };
+    const or: Prisma.InterventionWhereInput[] = [];
+    if (allowed.proposed) or.push({ status: "PROPOSED" });
+    if (allowed.confirmedStartingAfter !== undefined) {
+      or.push(
+        allowed.confirmedStartingAfter === null
+          ? { status: "CONFIRMED" }
+          : { status: "CONFIRMED", scheduledDate: { gte: allowed.confirmedStartingAfter } },
+      );
+    }
+    if (or.length === 0) return null;
     return prisma.$transaction(async (tx) => {
       const { count } = await tx.intervention.updateMany({
-        where: { id, status: { in: [...RESERVING_STATUSES] } },
+        where: { id, OR: or },
         data: { status: "CANCELLED" },
       });
       if (count === 0) return null;
       const cancelled = await tx.intervention.findUniqueOrThrow({ where: { id } });
+      if (trace) {
+        await tx.interventionCancellation.create({
+          data: { interventionId: id, cancelledById: trace.byId, reason: trace.reason?.trim() || null },
+        });
+      }
 
       // The free meeting was cancelled: the relation keeps its free meeting,
       // which passes to the oldest short meeting still planned (if any).
@@ -1322,6 +1360,7 @@ class DatabaseStorage implements IStorage {
       include: {
         relation: { include: { senior: true, junior: true } },
         completedBy: { select: { firstName: true, lastName: true, role: true } },
+        cancellation: { include: { cancelledBy: { select: { firstName: true, lastName: true, role: true } } } },
       },
       orderBy: { scheduledDate: "desc" },
     });

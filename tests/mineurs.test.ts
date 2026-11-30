@@ -54,6 +54,16 @@ async function contexte(birthDate: Date) {
   return { senior, relation, agent: await loginAs(senior) };
 }
 
+/**
+ * Rencontre déjà prévue, posée directement en base : une demande ne dépasse
+ * pas 1 h, il faudrait sinon des dizaines d'appels pour remplir une semaine.
+ */
+async function rencontreExistante(relationId: string, jour: string, heure: number, duree: number) {
+  await prisma.intervention.create({
+    data: { relationId, status: "CONFIRMED", scheduledDate: new Date(gp(jour, heure)), durationMinutes: duree },
+  });
+}
+
 /** Heure de Guadeloupe (UTC-4) -> instant ISO. */
 const gp = (jour: string, heure: number) =>
   new Date(new Date(`${jour}T00:00:00Z`).getTime() + (heure + 4) * 3_600_000).toISOString();
@@ -96,7 +106,7 @@ describe("création de rencontre avec un jeune mineur", () => {
   it("refuse après 22 h (fin comprise) et avant 6 h", async () => {
     const { agent, relation } = await contexte(MINEUR);
     const url = `/api/relations/${relation.id}/interventions`;
-    expect((await agent.post(url).send(corps("2026-06-15", 21, 90))).status).toBe(400);
+    expect((await agent.post(url).send(corps("2026-06-15", 21.5, 60))).status).toBe(400);
     expect((await agent.post(url).send(corps("2026-06-15", 5))).status).toBe(400);
     expect((await agent.post(url).send(corps("2026-06-15", 21))).status).toBe(201);
   });
@@ -104,8 +114,9 @@ describe("création de rencontre avec un jeune mineur", () => {
   it("refuse de dépasser 8 h dans la journée", async () => {
     const { agent, relation } = await contexte(MINEUR);
     const url = `/api/relations/${relation.id}/interventions`;
-    expect((await agent.post(url).send(corps("2026-06-15", 7, 420))).status).toBe(201);
-    const res = await agent.post(url).send(corps("2026-06-15", 15, 90));
+    await rencontreExistante(relation.id, "2026-06-15", 7, 420);
+    expect((await agent.post(url).send(corps("2026-06-15", 14, 60))).status).toBe(201);
+    const res = await agent.post(url).send(corps("2026-06-15", 16, 60));
     expect(res.status).toBe(400);
     expect(res.body.message).toMatch(/8 h/);
   });
@@ -113,11 +124,12 @@ describe("création de rencontre avec un jeune mineur", () => {
   it("refuse de dépasser 35 h dans la semaine", async () => {
     const { agent, relation } = await contexte(MINEUR);
     const url = `/api/relations/${relation.id}/interventions`;
-    // Lundi à vendredi : 4 x 8 h = 32 h, puis le vendredi 3 h de plus -> 35 h pile.
+    // Lundi à jeudi : 4 x 8 h = 32 h, puis le vendredi 2 h + 1 h demandée -> 35 h pile.
     for (const j of ["2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18"]) {
-      expect((await agent.post(url).send(corps(j, 7, 480))).status).toBe(201);
+      await rencontreExistante(relation.id, j, 7, 480);
     }
-    expect((await agent.post(url).send(corps("2026-06-19", 8, 180))).status).toBe(201);
+    await rencontreExistante(relation.id, "2026-06-19", 8, 120);
+    expect((await agent.post(url).send(corps("2026-06-19", 10, 60))).status).toBe(201);
     const res = await agent.post(url).send(corps("2026-06-20", 8, 60));
     expect(res.status).toBe(400);
     expect(res.body.message).toMatch(/35 h/);

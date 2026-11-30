@@ -46,12 +46,12 @@ docs/              # ARCHITECTURE, API, DATABASE, DEPLOYMENT, SECURITY, decision
 
 Alias TS : `@/*` → `client/src/*`, `@shared/*` → `shared/*`.
 
-## Modèle de données (Prisma — 20 modèles)
+## Modèle de données (Prisma — 21 modèles)
 
 User, ProfilePhoto, Category, UserCategory, Relation, Intervention,
 Availability, AdminRecommendation, PaymentRecord, CreditLedger, Report,
 Notification, NpsResponse, Favorite, Conversation, Message, PushSubscription,
-TeacherStudent, TeacherComment, PasswordResetToken.
+TeacherStudent, TeacherComment, PasswordResetToken, InterventionCancellation.
 
 Le fichier `replit.md` à la racine décrit une version antérieure (Sprint 9,
 avant Stripe/crédits) — ne pas s'y fier pour l'état actuel, il documente
@@ -93,6 +93,16 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   `/api/referent/relations`, `/api/interventions/pending-feedback` et la
   réponse de `POST /api/interventions/:id/feedback` (les 3 dernières
   fuyaient, corrigé le 2026-10-12, tests dans `feedback-visibility.test.ts`).
+- **Durée d'un atelier** (2026-11-30) : 1 h au plus (`MAX_WORKSHOP_MINUTES`),
+  pour plus de temps on enchaîne une autre demande (« Demander un autre
+  atelier »), pas de panier. Les tests qui ont besoin de longues rencontres
+  les posent en base, pas via l'API.
+- **Refus / annulation** (2026-11-30) : le jeune refuse seulement avant
+  d'accepter (`/decline`, motif obligatoire, lu par l'admin et le professeur
+  **uniquement**) ; accepté = engagé, seul l'admin annule. Sénior/aidant :
+  `PROPOSED`, ou `CONFIRMED` jusqu'à 48 h avant. Règles dans
+  `shared/meeting-check.ts` ; trace dans la table `InterventionCancellation`,
+  jamais en colonne d'`Intervention` (même raison que le NPS).
 - **Crédits**: 1 crédit = 1 atelier, décompté à la complétion
   (`CONFIRMED` → `COMPLETED_PENDING_FEEDBACK`), pas à la création. Solde
   dérivé de `CreditLedger` (historique), jamais d'un compteur brut. Détail

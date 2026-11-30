@@ -20,9 +20,12 @@ chaque rencontre et peut corriger.
 
 ## Le cycle d'une rencontre
 
-1. **Proposée** : le sénior (ou un admin pour la première rencontre)
-   propose une date.
-2. **Confirmée** : le jeune accepte.
+1. **Proposée** : le sénior ou son aidant (ou un admin pour la première
+   rencontre) demande un atelier d'1 h au plus. Pour plus de temps, il
+   enchaîne un autre atelier.
+2. **Confirmée** : le jeune accepte, après un message qui l'avertit qu'il ne
+   pourra plus annuler (il est payé pour ces heures). Le sénior et ses aidants
+   sont prévenus.
 3. **La rencontre a lieu.**
 4. **Clôture**, par la première de ces actions :
    - le sénior ou son aidant appuie sur **« La rencontre a eu lieu »**
@@ -31,8 +34,22 @@ chaque rencontre et peut corriger.
    - sans action de personne, **48 heures après la fin**, la plateforme la
      clôture seule.
 
-Le sénior peut aussi **annuler** une rencontre qui n'a pas eu lieu : aucun
-crédit n'est décompté.
+## Refus et annulation
+
+- **Le jeune** peut **refuser** une demande tant qu'il ne l'a pas acceptée,
+  avec un motif obligatoire. Le motif arrive **seulement** à l'équipe et à
+  son professeur ; le sénior et l'aidant apprennent juste qu'il ne peut pas,
+  et sont invités à proposer une autre date. **Une fois acceptée, le jeune ne
+  peut plus annuler** : en cas d'empêchement exceptionnel, il prévient
+  l'équipe, qui annule.
+- **Le sénior ou son aidant** peut annuler une demande pas encore acceptée,
+  puis une rencontre acceptée **jusqu'à 48 h avant** le début. Plus tard,
+  seule l'équipe peut annuler.
+- **L'équipe** peut toujours annuler (*Admin → Rencontres*).
+
+Une rencontre refusée ou annulée ne décompte aucun crédit : le crédit mis de
+côté est rendu. Dans l'historique, l'équipe voit **qui a refusé ou annulé,
+quand et le motif**.
 
 ## Ce que l'équipe voit et peut corriger
 
@@ -83,5 +100,6 @@ participants ne peuvent pas donner leur avis.
 *Côté technique : règles dans `shared/meeting-check.ts`, clôture dans
 `server/lib/meeting-completion.ts`, clôture automatique dans
 `server/lib/meeting-auto-complete.ts`, relance dans
-`server/lib/meeting-check-reminder.ts`. Décisions dans `docs/decisions.md`
-(2026-10-12, 2026-11-10).*
+`server/lib/meeting-check-reminder.ts`, annulation dans
+`PATCH /api/interventions/:id/cancel` et `/decline`. Décisions dans
+`docs/decisions.md` (2026-10-12, 2026-11-10, 2026-11-30).*

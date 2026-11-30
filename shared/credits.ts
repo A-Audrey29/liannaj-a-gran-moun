@@ -95,11 +95,18 @@ export const FREE_FIRST_MEETING_MAX_MINUTES = 30;
 export const DEFAULT_WORKSHOP_MINUTES = 60;
 
 /**
+ * Longest request (decision 2026-11-30): 1 workshop = 1 hour = 1 credit.
+ * Someone who wants more books another workshop ("Demander un autre atelier"),
+ * so each hour is accepted, debited and closed on its own.
+ */
+export const MAX_WORKSHOP_MINUTES = 60;
+
+/**
  * Length the request form starts with: the free duration for a first meeting,
  * otherwise the default workshop, never longer than the chosen slot (or the
- * 8 h server maximum).
+ * 1 h server maximum).
  */
 export function defaultDurationMinutes(isFirst: boolean, slotMinutes?: number): number {
   const base = isFirst ? FREE_FIRST_MEETING_MAX_MINUTES : DEFAULT_WORKSHOP_MINUTES;
-  return slotMinutes === undefined ? base : Math.min(base, slotMinutes, 480);
+  return slotMinutes === undefined ? base : Math.min(base, slotMinutes, MAX_WORKSHOP_MINUTES);
 }
