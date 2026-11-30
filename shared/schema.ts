@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { NPS_MIN_SCORE, NPS_MAX_SCORE } from "./nps";
-import { DEFAULT_WORKSHOP_MINUTES } from "./credits";
+import { DEFAULT_WORKSHOP_MINUTES, MAX_WORKSHOP_MINUTES } from "./credits";
+import { CANCEL_REASON_MAX } from "./meeting-check";
 
 export type Role = "ADMIN" | "SENIOR" | "JUNIOR" | "REFERENT_SENIOR" | "TEACHER";
 export type UserStatus = "PENDING_VALIDATION" | "ACTIVE" | "SUSPENDED" | "BANNED";
@@ -297,9 +298,23 @@ const isoDateTime = z
 export const insertInterventionSchema = z.object({
   relationId: z.string().min(1),
   scheduledDate: isoDateTime,
-  durationMinutes: z.number().min(30).max(480).default(DEFAULT_WORKSHOP_MINUTES),
+  durationMinutes: z.number().min(30).max(MAX_WORKSHOP_MINUTES, "Un atelier dure 1 h maximum").default(DEFAULT_WORKSHOP_MINUTES),
   location: z.string().optional(),
   tasks: z.array(z.string()).default([]),
+});
+
+/** Sénior, aidant ou admin qui annule : motif facultatif (lu par l'admin). */
+export const cancelInterventionSchema = z.object({
+  reason: z.string().trim().max(CANCEL_REASON_MAX, "Motif trop long").optional(),
+});
+
+/** Jeune qui refuse une demande : motif obligatoire, pour l'admin et son professeur. */
+export const declineInterventionSchema = z.object({
+  reason: z
+    .string({ required_error: "Indiquez pourquoi vous ne pouvez pas" })
+    .trim()
+    .min(3, "Indiquez pourquoi vous ne pouvez pas")
+    .max(CANCEL_REASON_MAX, "Motif trop long"),
 });
 
 export const feedbackSchema = z.object({
@@ -527,7 +542,7 @@ export const createReferentSchema = z.object({
 export const referentInterventionSchema = z.object({
   relationId: z.string().min(1, "Relation requise"),
   scheduledDate: isoDateTime,
-  durationMinutes: z.number().min(30).max(480).default(DEFAULT_WORKSHOP_MINUTES),
+  durationMinutes: z.number().min(30).max(MAX_WORKSHOP_MINUTES, "Un atelier dure 1 h maximum").default(DEFAULT_WORKSHOP_MINUTES),
   location: z.string().optional(),
   tasks: z.array(z.string()).default([]),
 });
@@ -583,6 +598,18 @@ export interface MeetingHistoryEntry {
     at: string; // ISO
     by: "AUTO" | "SENIOR" | "AIDANT" | "ADMIN" | "UNKNOWN";
     name: string | null;
+  } | null;
+  /**
+   * Who cancelled the meeting (JUNIOR = refusal before accepting). `reason`
+   * is filled only for ADMIN / TEACHER viewers (scopeFeedback) : the junior's
+   * reason never reaches the senior or the aidant. Null for a meeting
+   * cancelled before 2026-11-30.
+   */
+  cancellation: {
+    at: string; // ISO
+    by: "JUNIOR" | "SENIOR" | "AIDANT" | "ADMIN" | "UNKNOWN";
+    name: string | null;
+    reason: string | null;
   } | null;
 }
 

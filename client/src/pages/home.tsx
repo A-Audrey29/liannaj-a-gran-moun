@@ -27,6 +27,7 @@ import type { Relation, User as UserType, Intervention, Category } from "@shared
 import MessagesTab from "@/components/messages-tab";
 import MeetingHistory from "@/components/meeting-history";
 import { MeetingDoneButton } from "@/components/meeting-done-button";
+import { JuniorMeetingActions, HouseholdCancelButton } from "@/components/meeting-actions";
 import DisponibilitesTab from "@/components/disponibilites-tab";
 import { AccountDeletionRequest } from "@/components/account-deletion-request";
 import { homeTabsFor } from "@/lib/space-tabs";
@@ -436,19 +437,6 @@ function DashboardTab({ counts, isLoading, user, onSwitchTab, creditAvailable, o
 
 function RencontresTab({ relations, isLoading, user, onOpenMessage }: { relations?: RelationWithUsers[]; isLoading: boolean; user: any; onOpenMessage: (relationId: string) => void }) {
   const [, setLocation] = useLocation();
-  const { toast } = useToast();
-
-  const confirmMutation = useMutation({
-    mutationFn: async (interventionId: string) => {
-      await apiRequest("PATCH", `/api/interventions/${interventionId}/confirm`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/relations"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/meetings/history"] });
-      toast({ title: "Rencontre confirmée !", description: "Le sénior et l'équipe FEVES ont été notifiés." });
-    },
-    onError: () => toast({ title: "Erreur", description: "Impossible de confirmer la rencontre.", variant: "destructive" }),
-  });
 
   if (isLoading) return <div className="space-y-4"><Skeleton className="h-24 rounded-2xl" /><Skeleton className="h-24 rounded-2xl" /></div>;
 
@@ -525,25 +513,13 @@ function RencontresTab({ relations, isLoading, user, onOpenMessage }: { relation
           viewerRole={user?.role}
           emptyLabel="Aucune rencontre pour le moment."
           renderActions={(entry) =>
-            entry.status === "PROPOSED" && user?.role === "JUNIOR" ? (
-              <div>
-                <p className="text-sm text-orange-700 mb-2">Cette rencontre attend votre confirmation.</p>
-                <Button
-                  size="sm"
-                  className="w-full bg-primary hover:bg-primary/90 text-white text-xs"
-                  onClick={() => confirmMutation.mutate(entry.id)}
-                  disabled={confirmMutation.isPending}
-                  data-testid={`button-confirm-intervention-${entry.id}`}
-                >
-                  <Check className="w-3.5 h-3.5 mr-1.5" />
-                  {confirmMutation.isPending ? "Confirmation..." : "Confirmer la rencontre"}
-                </Button>
-                <p className="text-xs text-muted-foreground mt-2">
-                  Vous ne pouvez pas venir ? Prévenez l'équipe avec le bouton Aide en haut de la page.
-                </p>
-              </div>
+            user?.role === "JUNIOR" ? (
+              <JuniorMeetingActions meeting={entry} seniorName={entry.seniorName} />
             ) : user?.role === "SENIOR" ? (
-              <MeetingDoneButton meeting={entry} />
+              <div className="space-y-2">
+                <HouseholdCancelButton meeting={entry} juniorName={entry.juniorName} />
+                <MeetingDoneButton meeting={entry} />
+              </div>
             ) : null
           }
         />

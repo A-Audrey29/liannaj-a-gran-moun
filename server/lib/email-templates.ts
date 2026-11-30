@@ -234,6 +234,34 @@ export function getInterventionConfirmedEmailHtml(
   return emailWrapper(`Rencontre confirm\u00e9e - ${PLATFORM_NAME}`, body);
 }
 
+/**
+ * Plain notice about a meeting (refusal, cancellation, acceptance seen by an
+ * aidant): a greeting, a few text paragraphs (escaped) and one button.
+ */
+export function getMeetingNoticeEmailHtml(
+  userName: string,
+  title: string,
+  paragraphs: string[],
+  buttonLabel: string,
+  url: string
+): string {
+  const body = `
+    <p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">Bonjour ${escapeHtml(userName)},</p>
+    ${paragraphs
+      .map((p) => `<p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">${escapeHtml(p)}</p>`)
+      .join("\n    ")}
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 28px;">
+      <tr>
+        <td align="center" style="border-radius:6px;background:linear-gradient(135deg,#e91e8c,#7c3aed);">
+          <a href="${escapeHtml(url)}" target="_blank" style="display:inline-block;padding:14px 36px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:6px;">
+            ${escapeHtml(buttonLabel)}
+          </a>
+        </td>
+      </tr>
+    </table>`;
+  return emailWrapper(`${title} - ${PLATFORM_NAME}`, body);
+}
+
 export function getNegativeCreditBalanceEmailHtml(
   userName: string,
   seniorName: string,

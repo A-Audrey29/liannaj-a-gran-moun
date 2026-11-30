@@ -228,9 +228,17 @@ Crée une nouvelle rencontre.
   - Si relation `ACTIVE` : Senior ou Admin
 
 ### `PATCH /api/interventions/:id/confirm`
-Le Jeune confirme la rencontre → statut `CONFIRMED`.
+Le Jeune confirme la rencontre → statut `CONFIRMED`. Il ne pourra plus l'annuler lui-même (seul l'admin le peut).
 - **Auth** : Oui (Junior de la relation uniquement)
 - **Réponse 200** : `Intervention`
+- **Notes** : sénior (notification + e-mail) et aidants actifs (notification + e-mail) prévenus.
+
+### `PATCH /api/interventions/:id/decline`
+Le Jeune refuse une demande pas encore acceptée → statut `CANCELLED`, crédit réservé libéré.
+- **Auth** : Oui (Junior de la relation uniquement)
+- **Body** : `{ reason: string (3-500, obligatoire) }`
+- **Réponse 200** : `Intervention` · **400** déjà acceptée ou motif manquant · **409** déjà traitée
+- **Notes** : le motif est enregistré dans `InterventionCancellation` et envoyé **seulement** aux admins et aux professeurs du jeune. Sénior et aidants reçoivent « Atelier refusé » sans motif, avec un lien pour proposer une autre date.
 
 ### `PATCH /api/interventions/:id/done`
 L'Admin valide que la rencontre a eu lieu → statut `COMPLETED_PENDING_FEEDBACK`.
@@ -239,9 +247,12 @@ L'Admin valide que la rencontre a eu lieu → statut `COMPLETED_PENDING_FEEDBACK
 - **Notes** : Si c'était la 1ère intervention, la relation passe à `ACTIVE` et la conversation est créée automatiquement.
 
 ### `PATCH /api/interventions/:id/cancel`
-Annule la rencontre → statut `CANCELLED`.
-- **Auth** : Oui (Senior de la relation ou Admin)
+Annule la rencontre → statut `CANCELLED`, crédit réservé libéré.
+- **Auth** : Oui (Senior de la relation, son aidant, ou Admin)
+- **Body** : `{ reason?: string (≤ 500) }` — lu par l'admin seulement
+- **Règles** : sénior / aidant → demande `PROPOSED`, ou `CONFIRMED` jusqu'à 48 h avant le début (sinon **403** `CANCEL_TOO_LATE`). Admin → toujours. Le jeune → **403** (il passe par `/decline` avant d'accepter).
 - **Réponse 200** : `Intervention`
+- **Notes** : qui / quand / motif dans `InterventionCancellation`. Le jeune et le foyer du sénior (sauf l'auteur) sont prévenus.
 
 ### `GET /api/interventions/pending-feedback`
 Liste les interventions en attente du feedback de l'utilisateur connecté.

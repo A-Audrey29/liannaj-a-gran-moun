@@ -17,14 +17,17 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import StatusBadge from "@/components/status-badge";
 import { MeetingDoneButton } from "@/components/meeting-done-button";
+import { JuniorMeetingActions, HouseholdCancelButton } from "@/components/meeting-actions";
+import { HOUSEHOLD_CANCEL_DEADLINE_HOURS } from "@shared/meeting-check";
 import StarRating from "@/components/star-rating";
 import { ArrowLeft, Calendar, Clock, MapPin, Check, X, Mail, CheckCheck } from "lucide-react";
 import { useState, useEffect } from "react";
 import type { Relation, User as UserType, Intervention } from "@shared/schema";
 import AvailabilityWeekPicker, { type FreeSlot } from "@/components/availability-week-picker";
 import { fmtTime, fmtTimeRange, fmtDayLong, fmtDayShort } from "@/lib/availability-format";
+import { fmtDayLongMonth } from "@shared/dates";
 import { ATELIERS } from "@shared/ateliers";
-import { insufficientCreditsNotice, FREE_FIRST_MEETING_MAX_MINUTES, defaultDurationMinutes } from "@shared/credits";
+import { insufficientCreditsNotice, FREE_FIRST_MEETING_MAX_MINUTES, MAX_WORKSHOP_MINUTES, defaultDurationMinutes } from "@shared/credits";
 
 type RelationDetail = Relation & { senior: UserType; junior: UserType; interventions: Intervention[] };
 
@@ -227,6 +230,8 @@ export default function RelationDetail() {
           relationId={relation.id}
           isFirst={canProposeFirst}
           asReferent={isReferent}
+          juniorName={relation.junior.firstName}
+          seniorName={`${relation.senior.firstName} ${relation.senior.lastName}`}
           slot={pickedSlot}
           onClose={() => setPickedSlot(null)}
         />
@@ -280,32 +285,9 @@ export default function RelationDetail() {
 }
 
 function InterventionCard({ intervention, relation, user }: { intervention: Intervention; relation: RelationDetail; user: any }) {
-  const { toast } = useToast();
   const isJunior = relation.juniorId === user?.id;
   const isSenior = relation.seniorId === user?.id;
   const isReferent = user?.role === "REFERENT_SENIOR" && user?.linkedSeniorId === relation.seniorId;
-
-  const confirmMutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("PATCH", `/api/interventions/${intervention.id}/confirm`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/relations", relation.id] });
-      toast({ title: "Rencontre confirmée !" });
-    },
-    onError: () => toast({ title: "Erreur", variant: "destructive" }),
-  });
-
-  const cancelMutation = useMutation({
-    mutationFn: async () => {
-      await apiRequest("PATCH", `/api/interventions/${intervention.id}/cancel`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/relations", relation.id] });
-      toast({ title: "Rencontre annulée." });
-    },
-    onError: () => toast({ title: "Erreur", variant: "destructive" }),
-  });
 
   const hasSeniorFeedback = intervention.seniorRating !== null;
   const hasJuniorFeedback = intervention.juniorRating !== null;
@@ -342,19 +324,18 @@ function InterventionCard({ intervention, relation, user }: { intervention: Inte
           </div>
         )}
 
-        {intervention.status === "PROPOSED" && isJunior && (
-          <div className="flex gap-2 mt-2">
-            <Button size="sm" className="rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-xs" onClick={() => confirmMutation.mutate()} disabled={confirmMutation.isPending} data-testid={`button-confirm-${intervention.id}`}>
-              <Check className="w-3 h-3 mr-1" /> Confirmer
-            </Button>
-            <Button size="sm" variant="outline" className="rounded-full text-xs" onClick={() => cancelMutation.mutate()} disabled={cancelMutation.isPending}>
-              <X className="w-3 h-3 mr-1" /> Refuser
-            </Button>
+        {isJunior && (
+          <div className="mt-2">
+            <JuniorMeetingActions
+              meeting={intervention}
+              seniorName={`${relation.senior.firstName} ${relation.senior.lastName}`}
+            />
           </div>
         )}
 
         {(isSenior || isReferent) && (
-          <div className="mt-2">
+          <div className="mt-2 space-y-2">
+            <HouseholdCancelButton meeting={intervention} juniorName={relation.junior.firstName} />
             <MeetingDoneButton meeting={intervention} />
           </div>
         )}
@@ -397,9 +378,9 @@ function InterventionCard({ intervention, relation, user }: { intervention: Inte
  * Génère les heures de départ possibles dans un créneau, pas de 15 min,
  * en laissant au moins 30 min (durée mini serveur) avant la fin.
  */
-function startTimeOptions(slot: FreeSlot): { value: string; label: string }[] {
+function startTimeOptions(slot: FreeSlot, from?: Date): { value: string; label: string }[] {
   const options: { value: string; label: string }[] = [];
-  let cursor = new Date(slot.startAt);
+  let cursor = new Date(from && from > slot.startAt ? from : slot.startAt);
   const latest = new Date(slot.endAt.getTime() - 30 * 60_000);
   while (cursor <= latest) {
     options.push({ value: cursor.toISOString(), label: fmtTime(cursor) });
@@ -415,17 +396,25 @@ function startTimeOptions(slot: FreeSlot): { value: string; label: string }[] {
  * créneau hors disponibilités, donc laisser saisir n'importe quoi ne produirait
  * que des 400. L'heure de départ et la durée restent ajustables dans les
  * bornes du créneau.
+ *
+ * Un atelier dure 1 h maximum. Après l'envoi, « Demander un autre atelier »
+ * enchaîne une nouvelle demande juste après la précédente si le créneau le
+ * permet ; sinon on referme pour choisir un autre créneau dans la grille.
  */
 function NewInterventionDialog({
   relationId,
   isFirst,
   asReferent,
+  juniorName,
+  seniorName,
   slot,
   onClose,
 }: {
   relationId: string;
   isFirst: boolean;
   asReferent: boolean;
+  juniorName: string;
+  seniorName: string;
   slot: FreeSlot | null;
   onClose: () => void;
 }) {
@@ -436,25 +425,37 @@ function NewInterventionDialog({
   const [duration, setDuration] = useState(String(defaultDurationMinutes(isFirst)));
   const [location, setLocation] = useState("");
   const [tasks, setTasks] = useState<string[]>([]);
+  // Après une demande envoyée : fin de l'atelier demandé (écran de succès), et
+  // heure à partir de laquelle le suivant peut commencer dans ce créneau.
+  const [requested, setRequested] = useState<{
+    start: Date;
+    end: Date;
+    location: string;
+    tasks: string[];
+    isFree: boolean;
+  } | null>(null);
+  const [nextFrom, setNextFrom] = useState<Date | null>(null);
 
   function toggleTask(task: string) {
     setTasks((prev) => prev.includes(task) ? prev.filter((t) => t !== task) : [...prev, task]);
   }
 
-  const startOptions = slot ? startTimeOptions(slot) : [];
+  const startOptions = slot ? startTimeOptions(slot, nextFrom ?? undefined) : [];
   const chosenStart = startTime ? new Date(startTime) : slot?.startAt || null;
 
   const remainingMinutes = chosenStart && slot
     ? Math.floor((slot.endAt.getTime() - chosenStart.getTime()) / 60_000)
     : 0;
-  // Bornes serveur : min 30, max 480 (insertInterventionSchema).
-  const maxDuration = Math.min(remainingMinutes, 480);
+  // Bornes serveur : min 30, max 1 h (insertInterventionSchema).
+  const maxDuration = Math.min(remainingMinutes, MAX_WORKSHOP_MINUTES);
 
   // À chaque nouveau créneau, repartir du début du créneau et d'une durée qui tient dedans.
   useEffect(() => {
     if (slot) {
       const slotMinutes = Math.floor((slot.endAt.getTime() - slot.startAt.getTime()) / 60_000);
       setStartTime(slot.startAt.toISOString());
+      setRequested(null);
+      setNextFrom(null);
       // First meeting: default to the free duration, a longer one costs a credit.
       setDuration(String(defaultDurationMinutes(isFirst, slotMinutes)));
     }
@@ -475,21 +476,29 @@ function NewInterventionDialog({
         location: location || undefined,
         tasks,
       };
-      if (asReferent) {
-        await apiRequest("POST", "/api/referent/interventions", { ...payload, relationId });
-      } else {
-        await apiRequest("POST", `/api/relations/${relationId}/interventions`, payload);
-      }
+      const res = asReferent
+        ? await apiRequest("POST", "/api/referent/interventions", { ...payload, relationId })
+        : await apiRequest("POST", `/api/relations/${relationId}/interventions`, payload);
+      return (await res.json()) as { isFree?: boolean };
     },
-    onSuccess: () => {
+    onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ["/api/relations", relationId] });
       queryClient.invalidateQueries({ queryKey: ["/api/referent/relations"] });
       queryClient.invalidateQueries({ queryKey: [`/api/users`] });
-      toast({ title: isFirst ? "1ère rencontre proposée !" : "Atelier demandé !" });
-      setDuration(String(defaultDurationMinutes(isFirst)));
-      setLocation("");
-      setTasks([]);
-      onClose();
+      if (isFirst) {
+        toast({ title: "1ère rencontre proposée !" });
+        resetAndClose();
+        return;
+      }
+      // Rester ouvert : le senior peut enchaîner un autre atelier.
+      const start = chosenStart!;
+      setRequested({
+        start,
+        end: new Date(start.getTime() + parseInt(duration) * 60_000),
+        location,
+        tasks,
+        isFree: created?.isFree === true,
+      });
     },
     onError: (err) => {
       if (apiErrorCode(err) === "INSUFFICIENT_CREDITS") {
@@ -519,17 +528,84 @@ function NewInterventionDialog({
     },
   });
 
+  function resetAndClose() {
+    setDuration(String(defaultDurationMinutes(isFirst)));
+    setLocation("");
+    setTasks([]);
+    setRequested(null);
+    setNextFrom(null);
+    onClose();
+  }
+
+  // Minutes libres dans ce créneau après l'atelier qui vient d'être demandé.
+  const minutesAfterRequested = requested && slot
+    ? Math.floor((slot.endAt.getTime() - requested.end.getTime()) / 60_000)
+    : 0;
+
+  function requestAnother() {
+    if (!requested) return;
+    if (minutesAfterRequested >= 30) {
+      // Enchaîner juste après, même lieu ; prestations à choisir à nouveau.
+      setNextFrom(requested.end);
+      setStartTime(requested.end.toISOString());
+      setDuration(String(Math.min(MAX_WORKSHOP_MINUTES, minutesAfterRequested)));
+      setTasks([]);
+      setRequested(null);
+      return;
+    }
+    toast({ title: "Choisissez un autre créneau", description: "Touchez un créneau libre dans le calendrier pour le prochain atelier." });
+    resetAndClose();
+  }
+
   const durationNum = parseInt(duration) || 0;
   const tooLong = durationNum > maxDuration;
   const tooShort = durationNum < 30;
 
   return (
-    <Dialog open={slot !== null} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={slot !== null} onOpenChange={(o) => !o && resetAndClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isFirst ? "Organiser la 1ère rencontre" : "Demander un atelier"}</DialogTitle>
+          <DialogTitle>
+            {isFirst ? "Organiser la 1ère rencontre" : requested ? "Atelier demandé" : "Demander un atelier"}
+          </DialogTitle>
         </DialogHeader>
-        {slot && (
+        {requested && (
+          <div className="space-y-3" role="status" data-testid="text-atelier-requested">
+            <p className="text-base">
+              Votre demande est envoyée à <strong>{juniorName}</strong> pour le{" "}
+              <strong>
+                {fmtDayLongMonth(requested.start)}, de {fmtTime(requested.start)} à {fmtTime(requested.end)}
+              </strong>
+              .
+            </p>
+            {(requested.tasks.length > 0 || requested.location) && (
+              <ul className="text-sm space-y-1">
+                {requested.tasks.length > 0 && <li>Prestation : {requested.tasks.join(", ")}</li>}
+                {requested.location && <li>Lieu : {requested.location}</li>}
+              </ul>
+            )}
+            {/* Acceptation et refus du jeune préviennent le sénior et ses aidants
+                (PATCH /confirm, /decline). Règles d'annulation : shared/meeting-check.ts. */}
+            <p className="text-sm">
+              {juniorName} doit accepter la demande.{" "}
+              {asReferent
+                ? `${seniorName} et vous recevrez un message dès que ${juniorName} aura répondu.`
+                : `Vous recevrez un message dès que ${juniorName} aura répondu.`}{" "}
+              La réponse apparaît aussi dans la liste des rencontres, sur cette page.
+            </p>
+            <p className="text-sm">
+              Vous pouvez annuler tant que {juniorName} n'a pas accepté, puis jusqu'à{" "}
+              {HOUSEHOLD_CANCEL_DEADLINE_HOURS} h avant l'atelier.
+            </p>
+            <p className="text-sm text-muted-foreground">
+              {requested.isFree
+                ? "Cet atelier est offert : il n'utilise pas de crédit."
+                : "Un crédit est mis de côté pour cet atelier. Il n'est décompté qu'une fois l'atelier fait, et il est rendu si l'atelier est refusé ou annulé."}{" "}
+              Un atelier dure 1 h au plus : pour plus de temps, demandez un autre atelier.
+            </p>
+          </div>
+        )}
+        {slot && !requested && (
           <div className="space-y-4">
             <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3">
               <div className="text-xs font-semibold uppercase tracking-wide text-emerald-700 mb-0.5">
@@ -612,6 +688,25 @@ function NewInterventionDialog({
             </div>
           </div>
         )}
+        {requested ? (
+          <DialogFooter className="gap-2">
+            <Button
+              variant="outline"
+              className="min-h-11"
+              onClick={resetAndClose}
+              data-testid="button-finish-ateliers"
+            >
+              Terminer
+            </Button>
+            <Button
+              className="min-h-11 bg-primary hover:bg-primary/90 text-white"
+              onClick={requestAnother}
+              data-testid="button-request-another-atelier"
+            >
+              Demander un autre atelier
+            </Button>
+          </DialogFooter>
+        ) : (
         <DialogFooter>
           <Button
             onClick={() => createMutation.mutate()}
@@ -622,6 +717,7 @@ function NewInterventionDialog({
             {createMutation.isPending ? "Envoi..." : isFirst ? "Proposer" : "Demander l'atelier"}
           </Button>
         </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );

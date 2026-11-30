@@ -143,7 +143,7 @@ Aucun `express.static("uploads")` dans le code. Route `GET /api/photos/:filename
 | `changePasswordSchema` | `PATCH /api/auth/me/password` | Ancien et nouveau password min 6 chars | `schema.ts:212-215` | `routes.ts:258` |
 | `updateProfileSchema` | `PATCH /api/auth/me` | Champs optionnels, bio max 500 chars | `schema.ts:176-194` | `routes.ts:238` |
 | `createRelationSchema` | `POST /api/relations` | `juniorId` requis, non vide | `schema.ts:172-174` | `routes.ts:575` |
-| `insertInterventionSchema` | `POST /api/relations/:id/interventions` | Date requise, durée 30-480 min, tasks array | `schema.ts:159-165` | `routes.ts:737` |
+| `insertInterventionSchema` | `POST /api/relations/:id/interventions` | Date requise, durée 30-60 min (1 atelier), tasks array | `schema.ts:159-165` | `routes.ts:737` |
 | `feedbackSchema` | `POST /api/interventions/:id/feedback` | Note 1-5, commentaire max 1000 chars | `schema.ts:167-170` | `routes.ts:964` |
 | `npsSchema` | `POST /api/nps` | Note entière 0-10 (0 valide), motif max 1000 chars, nullable | `shared/schema.ts` | `routes.ts` (bloc NPS) |
 | `npsQuerySchema` | `GET /api/admin/nps` | `from`/`to` au format `YYYY-MM-DD`, `from ≤ to` | `shared/schema.ts` | `routes.ts` (bloc NPS) |

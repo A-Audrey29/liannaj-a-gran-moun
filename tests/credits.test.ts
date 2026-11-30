@@ -41,7 +41,7 @@ describe("Blocage a la creation sans credit", () => {
     const agent = await loginAs(senior);
     const res = await agent.post(`/api/relations/${relation.id}/interventions`).send({
       scheduledDate: "2026-06-15T14:00:00Z",
-      durationMinutes: 90,
+      durationMinutes: 60,
       location: "Chez le senior",
       tasks: ["Jardinage"],
     });
@@ -61,7 +61,7 @@ describe("Blocage a la creation sans credit", () => {
     const agent = await loginAs(senior);
     const res = await agent.post(`/api/relations/${relation.id}/interventions`).send({
       scheduledDate: "2026-06-15T14:00:00Z",
-      durationMinutes: 90,
+      durationMinutes: 60,
       location: "Chez le senior",
       tasks: ["Jardinage"],
     });
@@ -80,7 +80,7 @@ describe("Blocage a la creation sans credit", () => {
     const res = await agent.post("/api/referent/interventions").send({
       relationId: relation.id,
       scheduledDate: "2026-06-15T14:00:00Z",
-      durationMinutes: 90,
+      durationMinutes: 60,
       location: "Chez le senior",
       tasks: ["Jardinage"],
     });
@@ -131,7 +131,7 @@ describe("Premiere rencontre gratuite", () => {
 });
 
 describe("Decompte a la completion", () => {
-  async function creerEtConfirmer(durationMinutes = 90) {
+  async function creerEtConfirmer(durationMinutes = 60) {
     const junior = await createUser("JUNIOR");
     const senior = await createUser("SENIOR");
     const admin = await createUser("ADMIN");
@@ -197,7 +197,7 @@ describe("Decompte a la completion", () => {
 
     const rencontre = await seniorAgent.post(`/api/relations/${relation.id}/interventions`).send({
       scheduledDate: "2026-06-15T14:00:00Z",
-      durationMinutes: 90,
+      durationMinutes: 60,
       location: "Chez le senior",
       tasks: ["Jardinage"],
     });

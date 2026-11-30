@@ -250,6 +250,14 @@ export default function MeetingHistory({
   );
 }
 
+function cancellationLabel(c: NonNullable<MeetingHistoryEntry["cancellation"]>): string {
+  if (c.by === "JUNIOR") return `Refusée par ${c.name}`;
+  if (c.by === "ADMIN") return "Annulée par l'équipe FEVES";
+  if (c.by === "AIDANT") return `Annulée par ${c.name} (aidant)`;
+  if (c.by === "SENIOR") return `Annulée par ${c.name}`;
+  return "Annulée";
+}
+
 function MeetingRow({
   entry,
   viewerRole,
@@ -323,6 +331,14 @@ function MeetingRow({
             </div>
           </div>
         </button>
+
+        {entry.status === "CANCELLED" && entry.cancellation && (
+          <div className="mt-2 text-xs text-muted-foreground space-y-0.5" data-testid={`text-cancellation-${entry.id}`}>
+            <p>{cancellationLabel(entry.cancellation)}</p>
+            {/* Le serveur ne renvoie le motif qu'à l'admin et au professeur. */}
+            {entry.cancellation.reason && <p className="text-foreground">Motif : {entry.cancellation.reason}</p>}
+          </div>
+        )}
 
         {actions && <div className="mt-3 pt-2 border-t">{actions}</div>}
 
