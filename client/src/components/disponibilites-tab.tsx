@@ -283,6 +283,7 @@ function RecurringForm() {
                     className="w-28"
                     min={mineur ? HEURE_MIN : undefined}
                     max={mineur ? HEURE_MAX : undefined}
+                    aria-label={`${JOURS_LONGS[dow]} : début`}
                     data-testid={`input-start-${dow}`}
                   />
                   <span className="text-muted-foreground text-sm">à</span>
@@ -293,6 +294,7 @@ function RecurringForm() {
                     className="w-28"
                     min={mineur ? HEURE_MIN : undefined}
                     max={mineur ? HEURE_MAX : undefined}
+                    aria-label={`${JOURS_LONGS[dow]} : fin`}
                     data-testid={`input-end-${dow}`}
                   />
                 </div>
@@ -365,7 +367,7 @@ function CalendarView({ availabilities }: { availabilities: Availability[] }) {
       queryClient.invalidateQueries({ queryKey: ["/api/availabilities/me"] });
       toast({ title: "Créneau ajouté" });
     },
-    onError: () => toast({ title: "Erreur", description: "Impossible d'ajouter ce créneau.", variant: "destructive" }),
+    onError: (err) => toast({ title: "Erreur", description: apiErrorMessage(err, "Impossible d'ajouter ce créneau."), variant: "destructive" }),
   });
 
   const byDay = useMemo(() => {
@@ -515,7 +517,7 @@ function CalendarView({ availabilities }: { availabilities: Availability[] }) {
                             <Button
                               size="icon"
                               variant="ghost"
-                              className="h-6 w-6 shrink-0 text-muted-foreground hover:text-destructive md:h-6 md:w-6"
+                              className="relative h-6 w-6 shrink-0 text-muted-foreground hover:text-destructive md:h-6 md:w-6 after:absolute after:-inset-2.5 after:content-['']"
                               aria-label="Supprimer ce créneau"
                               onClick={() => deleteMutation.mutate(a.id)}
                               disabled={deleteMutation.isPending}

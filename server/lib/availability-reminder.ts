@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { pool } from "../db";
+import { JOB_LOCK_IDS } from "./job-locks";
 import { sendEmail } from "./email";
 import { getAvailabilityEndingEmailHtml } from "./email-templates";
 import { fmtDayLongMonth } from "../../shared/dates";
@@ -12,7 +13,7 @@ import { getBaseUrl } from "../env";
  * feedback-reminder.ts et meeting-check-reminder.ts : même raison d'être,
  * éviter un double envoi si plusieurs instances tournent en parallèle.
  */
-const AVAILABILITY_REMINDER_LOCK_ID = 4_812_359;
+const AVAILABILITY_REMINDER_LOCK_ID = JOB_LOCK_IDS.availabilityReminder;
 
 /** Onglet où le jeune prolonge son planning. */
 export const AVAILABILITY_PATH = "/mon-espace?tab=disponibilites";

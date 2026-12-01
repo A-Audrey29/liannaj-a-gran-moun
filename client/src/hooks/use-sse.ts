@@ -11,15 +11,25 @@ function invalidateThread(relationId?: string, includeUnread = true) {
   }
 }
 
+const RETRY_MIN_MS = 5_000;
+const RETRY_MAX_MS = 60_000;
+
 export function useSSE(enabled: boolean = true) {
   const eventSourceRef = useRef<EventSource | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
+    let stopped = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let delay = RETRY_MIN_MS;
 
     const connect = () => {
+      if (stopped) return;
       const es = new EventSource("/api/messages/stream", { withCredentials: true });
       eventSourceRef.current = es;
+      es.onopen = () => {
+        delay = RETRY_MIN_MS;
+      };
 
       es.addEventListener("new_message", (event) => {
         try {
@@ -57,15 +67,33 @@ export function useSSE(enabled: boolean = true) {
         }
       });
 
-      es.onerror = () => {
+      // EventSource does not expose the HTTP status: ask the session. Logged
+      // out (expired, suspended) -> refresh the user, the AuthGuard sends
+      // them to the login page and this hook is disabled. Otherwise
+      // (network, server restart) retry, slower and slower.
+      es.onerror = async () => {
         es.close();
-        setTimeout(connect, 5000);
+        if (stopped) return;
+        try {
+          const res = await fetch("/api/auth/me", { credentials: "include" });
+          if (res.status === 401) {
+            queryClient.invalidateQueries({ queryKey: ["/api/auth/me"] });
+            return;
+          }
+        } catch {
+          // offline: retry below
+        }
+        if (stopped) return;
+        retryTimer = setTimeout(connect, delay);
+        delay = Math.min(delay * 2, RETRY_MAX_MS);
       };
     };
 
     connect();
 
     return () => {
+      stopped = true;
+      clearTimeout(retryTimer);
       eventSourceRef.current?.close();
       eventSourceRef.current = null;
     };

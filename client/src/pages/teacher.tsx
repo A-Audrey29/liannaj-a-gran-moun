@@ -167,8 +167,18 @@ function StudentCard({
 }) {
   return (
     <Card
-      className="cursor-pointer hover:border-green-400 hover:shadow-sm transition-all"
+      className="cursor-pointer hover:border-green-400 hover:shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      role="button"
+      tabIndex={0}
+      aria-label={`Voir le profil de ${student.firstName} ${student.lastName}`}
       onClick={onClick}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onClick();
+        }
+      }}
+      data-testid={`card-student-${student.id}`}
     >
       <CardContent className="pt-4 pb-4">
         <div className="flex items-center justify-between gap-3">

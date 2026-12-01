@@ -3,6 +3,43 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-12-01 — Points moyens et mineurs de l'audit des parcours
+
+**Contexte.** Suite de l'entrée ci-dessous : ce qui ne bloquait pas la mise en
+prod mais produisait des données fausses ou des erreurs incompréhensibles.
+
+**Décisions.**
+- **Verrous des tâches planifiées** : un numéro par tâche, tous dans
+  `server/lib/job-locks.ts`. La clôture automatique et le rappel de
+  disponibilités partageaient le même : l'un sautait sa passe. Un test refuse
+  un numéro en dur dans `server/lib/`.
+- **Date de naissance** : `YYYY-MM-DD`, jour réel, entre 1900 et aujourd'hui.
+  Un jeune doit avoir **16 ans** à l'inscription (âge légal du contrat de
+  travail, L.4153-1 ; l'exception 14-15 ans ne vaut que pour les vacances
+  scolaires, pas pour le CDI intermittent). Seuil `JUNIOR_MIN_AGE`
+  (`shared/schema.ts`), **à faire confirmer par FEVES**.
+- **Disponibilité unique** (`POST /api/availabilities`) : heure avec fuseau
+  (même règle que les rencontres), 24 h au plus, pas dans le passé, pas de
+  chevauchement avec un créneau **du même type** (une indisponibilité posée
+  sur une disponibilité est une exception voulue). Écarté : fusionner les
+  créneaux qui se touchent — plus de code pour un cas rare.
+- **Longueurs** : nom/prénom 80 caractères (espaces retirés, vide refusé),
+  autres champs texte du profil 200. Avant : un prénom de 50 000 caractères
+  passait.
+- **`PATCH /api/auth/me`** renvoie la même forme que `GET` (`mapUserToSession`) :
+  plus de colonnes internes. Plus de `req.login()` : la session relit
+  l'utilisateur en base à chaque requête.
+- **Erreurs propres** : commentaire d'un autre professeur → 404 (plus de 500
+  Prisma) ; date de paiement admin invalide → 400.
+- **Temps réel (SSE)** : en cas d'échec, le client redemande la session ; si
+  elle est perdue, il recharge l'utilisateur (l'`AuthGuard` renvoie vers la
+  connexion) au lieu de réessayer toutes les 5 s à vie. Sinon il réessaie de
+  5 s à 60 s. Le délai de reconnexion est annulé au démontage (une connexion
+  se rouvrait après déconnexion).
+- **Accessibilité** : cartes élèves du professeur utilisables au clavier,
+  champs d'heure nommés, zone tactile de 44 px autour des interrupteurs et de
+  la corbeille des créneaux (pseudo-élément, sans changer le dessin).
+
 ## 2026-12-01 — Corrections de l'audit des 5 parcours
 
 **Contexte.** Audit par rôle (senior, jeune, aidant, professeur, admin) sur

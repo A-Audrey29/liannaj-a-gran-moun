@@ -1090,7 +1090,7 @@ function ProfilTab({ user }: { user: AuthUser | null }) {
     <div className="space-y-4">
       <Card className="rounded-2xl border-0 shadow-sm">
         <CardContent className="py-6">
-          <SectionTitle>Identite</SectionTitle>
+          <SectionTitle>Identité</SectionTitle>
           <div className="flex items-center gap-4 mb-4">
             <PhotoUpload user={user} />
             <div>
@@ -1109,7 +1109,7 @@ function ProfilTab({ user }: { user: AuthUser | null }) {
           <SectionTitle>Contact</SectionTitle>
           <div className="space-y-1 text-sm">
             <ProfileField label="Email" value={user.email} />
-            <ProfileField label="Telephone" value={user.phone} />
+            <ProfileField label="Téléphone" value={user.phone} />
             <ProfileField label="Adresse" value={user.address} />
             <ProfileField label="Ville" value={user.city} />
             <ProfileField label="Code postal" value={user.postalCode} />
@@ -1361,7 +1361,7 @@ function EditProfileDialog({ user, open, onOpenChange }: { user: AuthUser; open:
         <Form {...form}>
           <form onSubmit={form.handleSubmit((data) => updateMutation.mutate(data))} className="space-y-6">
             <div>
-              <SectionTitle>Identite</SectionTitle>
+              <SectionTitle>Identité</SectionTitle>
               <div className="grid grid-cols-2 gap-3">
                 <FormField control={form.control} name="firstName" render={({ field }) => (
                   <FormItem>
@@ -1391,7 +1391,7 @@ function EditProfileDialog({ user, open, onOpenChange }: { user: AuthUser; open:
                 </div>
                 <FormField control={form.control} name="phone" render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Telephone</FormLabel>
+                    <FormLabel>Téléphone</FormLabel>
                     <FormControl><Input {...field} data-testid="input-edit-phone" /></FormControl>
                     <FormMessage />
                   </FormItem>

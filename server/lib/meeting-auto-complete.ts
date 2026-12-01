@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { pool } from "../db";
+import { JOB_LOCK_IDS } from "./job-locks";
 import { closeMeeting } from "./meeting-completion";
 import { AUTO_COMPLETE_HOURS } from "../../shared/meeting-check";
 
@@ -8,7 +9,7 @@ import { AUTO_COMPLETE_HOURS } from "../../shared/meeting-check";
  * feedback-reminder.ts (4_812_357) et meeting-check-reminder.ts (4_812_358) :
  * deux instances en parallèle ne doivent pas clôturer deux fois.
  */
-const AUTO_COMPLETE_LOCK_ID = 4_812_359;
+const AUTO_COMPLETE_LOCK_ID = JOB_LOCK_IDS.meetingAutoComplete;
 
 /** Lien vers l'onglet admin où l'on contrôle (et corrige) les clôtures. */
 export const AUTO_COMPLETE_ADMIN_PATH = "/admin?tab=rencontres";
