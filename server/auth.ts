@@ -6,6 +6,19 @@ import connectPgSimple from "connect-pg-simple";
 import { pool } from "./db";
 import { storage } from "./storage";
 import type { Express, Request, Response, NextFunction } from "express";
+import { CONTACT_EMAIL } from "../shared/branding";
+
+/**
+ * Why a correct password does not let the person in. Only shown after the
+ * password check, so it reveals nothing to someone who does not know it.
+ */
+export function inactiveAccountMessage(user: { status: string; role: string }): string {
+  if (user.status === "PENDING_VALIDATION") {
+    const who = user.role === "JUNIOR" ? "votre professeur" : "votre personne de confiance (aidant)";
+    return `Votre compte est en attente de validation par ${who}.`;
+  }
+  return `Votre compte est suspendu. Pour en savoir plus, écrivez à l'équipe : ${CONTACT_EMAIL}.`;
+}
 
 const PgSession = connectPgSimple(session);
 
@@ -112,9 +125,7 @@ export function setupAuth(app: Express) {
           }
 
           if (user.status !== "ACTIVE") {
-            return done(null, false, {
-              message: "Votre compte est en attente de validation par votre référent.",
-            });
+            return done(null, false, { message: inactiveAccountMessage(user) });
           }
 
           // Inactivity tracking (RGPD): a failure here must never lock the

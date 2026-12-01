@@ -443,7 +443,10 @@ export const updateProfileSchema = z.object({
 
 export interface PaymentRecord {
   id: string;
-  userId: string;
+  /** Null once the buyer's account is deleted (the payment is kept 10 years). */
+  userId: string | null;
+  buyerName: string | null;
+  buyerEmail: string | null;
   amount: number;
   label: string;
   date: Date;

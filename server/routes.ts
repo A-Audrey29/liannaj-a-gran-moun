@@ -167,6 +167,61 @@ function sanitizeUserPublic(user: any) {
   return safe;
 }
 
+/** "Bernard" -> "B." : the last name a senior and a junior see before the relation is active. */
+function lastNameInitial(lastName: string): string {
+  const first = lastName.trim().charAt(0);
+  return first ? `${first.toUpperCase()}.` : "";
+}
+
+/**
+ * What a senior (or their aidant) and a junior see of each other: an
+ * allowlist, never the e-mail, the date of birth, the school nor account
+ * dates. Full last name only once the relation is active; before, "Marie M."
+ * (decision of 2026-12-01: minors are on the platform, and contact goes
+ * through FEVES until the first meeting). `isMinor` (today) lets the slot
+ * picker hide the hours a minor may not work, without the date of birth.
+ */
+function counterpartProfile(user: any, opts: { fullName: boolean }) {
+  return {
+    id: user.id,
+    role: user.role,
+    status: user.status,
+    firstName: user.firstName,
+    lastName: opts.fullName ? user.lastName : lastNameInitial(user.lastName),
+    city: user.city ?? null,
+    bio: user.bio ?? null,
+    desiredActivity: user.desiredActivity ?? null,
+    profilePhoto: user.profilePhoto ?? null,
+    isMinor: user.role === "JUNIOR" ? estMineur(user.birthDate ?? null, new Date()) : false,
+    ...(user.categories ? { categories: user.categories } : {}),
+  };
+}
+
+/** Display name for a counterpart in a notification or e-mail sent before the relation is active. */
+function counterpartName(user: { firstName: string; lastName: string }): string {
+  return `${user.firstName} ${lastNameInitial(user.lastName)}`.trim();
+}
+
+/**
+ * The two sides of a relation as seen by `viewer`: their own side (or, for an
+ * aidant, their senior's side) and an admin get the full public profile; the
+ * other side gets the counterpart profile.
+ */
+function relationSidesFor(
+  viewer: Express.User,
+  relation: { seniorId: string; juniorId: string; status: string; senior: any; junior: any },
+) {
+  const isAdmin = viewer.role === "ADMIN";
+  const linkedSeniorId = viewer.role === "REFERENT_SENIOR" ? (viewer as any).linkedSeniorId : null;
+  const seesSeniorAsOwn = isAdmin || viewer.id === relation.seniorId || linkedSeniorId === relation.seniorId;
+  const seesJuniorAsOwn = isAdmin || viewer.id === relation.juniorId;
+  const fullName = relation.status === "ACTIVE";
+  return {
+    senior: seesSeniorAsOwn ? sanitizeUserPublic(relation.senior) : counterpartProfile(relation.senior, { fullName }),
+    junior: seesJuniorAsOwn ? sanitizeUserPublic(relation.junior) : counterpartProfile(relation.junior, { fullName }),
+  };
+}
+
 function toMeetingHistoryEntry(i: any): MeetingHistoryEntry {
   return {
     id: i.id,
@@ -549,9 +604,8 @@ async function deleteUserAccount(user: { id: string; profilePhoto: string | null
 
 /**
  * Who paid for a purchase line, for the history. Only purchases have one, and
- * only when the payment is still linked (a deleted payer leaves no name, the
- * line then just shows no buyer). The payer's id never leaves the server:
- * `isMe` is computed here.
+ * the name frozen at purchase time when the payer's account was deleted. The
+ * payer's id never leaves the server: `isMe` is computed here.
  */
 function purchasedByOf(
   entry: { type: string; paymentRecord: LedgerPayment | null },
@@ -559,6 +613,10 @@ function purchasedByOf(
 ): CreditPurchaser | null {
   if (entry.type !== "PURCHASE" || !entry.paymentRecord) return null;
   const payer = entry.paymentRecord.user;
+  if (!payer) {
+    const name = entry.paymentRecord.buyerName;
+    return name ? { name, isMe: false } : null;
+  }
   return { name: `${payer.firstName} ${payer.lastName}`, isMe: payer.id === viewerId };
 }
 
@@ -1631,7 +1689,8 @@ export async function registerRoutes(
         ? new Set(await storage.getFavoriteJuniorIds(user.id))
         : new Set<string>();
       const sanitized = suggestions.map((s) => ({
-        user: sanitizeUserPublic(s.user),
+        // No relation yet: first name + initial, no e-mail nor date of birth.
+        user: counterpartProfile(s.user, { fullName: false }),
         commonCategories: s.commonCategories,
         isRecommended: s.isRecommended,
         isFavorite: favoriteIds.has(s.user.id),
@@ -1650,8 +1709,7 @@ export async function registerRoutes(
       const relations = await storage.getRelationsByUser(req.user!.id);
       const sanitized = relations.map((r) => ({
         ...r,
-        senior: sanitizeUserPublic(r.senior),
-        junior: sanitizeUserPublic(r.junior),
+        ...relationSidesFor(req.user!, r),
         interventions: (r.interventions || []).map((i) =>
           scopeInterventionFeedback(i, req.user!.role as Role, req.user!.id, r.seniorId)
         ),
@@ -1677,8 +1735,7 @@ export async function registerRoutes(
       }
       res.json({
         ...relation,
-        senior: sanitizeUserPublic(relation.senior),
-        junior: sanitizeUserPublic(relation.junior),
+        ...relationSidesFor(req.user!, relation),
         interventions: (relation.interventions || []).map((i) =>
           scopeInterventionFeedback(i, req.user!.role as Role, userId, relation.seniorId)
         ),
@@ -1722,7 +1779,7 @@ export async function registerRoutes(
         user: { connect: { id: juniorId } },
         type: "RELATION_REQUEST",
         title: "Nouvelle demande de relation",
-        message: `${user.firstName} ${user.lastName} souhaite démarrer une relation avec vous.`,
+        message: `${counterpartName(user)} souhaite démarrer une relation avec vous.`,
         link: `/relations/${relation.id}`,
       });
 
@@ -1752,14 +1809,15 @@ export async function registerRoutes(
         user: { connect: { id: relation.seniorId } },
         type: "RELATION_REQUEST",
         title: "Demande acceptée",
-        message: `${req.user!.firstName} ${req.user!.lastName} a accepté votre demande de relation. Un administrateur va organiser la première rencontre.`,
+        message: `${counterpartName(req.user!)} a accepté votre demande de relation. Un administrateur va organiser la première rencontre.`,
         link: `/relations/${relation.id}`,
       });
 
       const senior = await storage.getUser(relation.seniorId);
       if (senior?.email) {
         const seniorName = `${senior.firstName} ${senior.lastName}`;
-        const juniorName = `${req.user!.firstName} ${req.user!.lastName}`;
+        // Relation not active yet: first name + initial (decision of 2026-12-01).
+        const juniorName = counterpartName(req.user!);
         sendEmail({
           to: senior.email,
           subject: `${PLATFORM_NAME} - Votre demande de relation a été acceptée`,
@@ -1793,7 +1851,7 @@ export async function registerRoutes(
         user: { connect: { id: relation.seniorId } },
         type: "RELATION_REQUEST",
         title: "Demande refusée",
-        message: `${req.user!.firstName} ${req.user!.lastName} a décliné votre demande de relation.`,
+        message: `${counterpartName(req.user!)} a décliné votre demande de relation.`,
         link: `/relations/${relation.id}`,
       });
 
@@ -1818,18 +1876,38 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Cette relation est déjà fermée" });
       }
 
-      const updated = await storage.updateRelationStatus(relation.id, "CLOSED");
+      // Meetings still to come are cancelled with it, credits freed.
+      const closed = await storage.closeRelation(relation.id, userId);
+      if (!closed) {
+        return res.status(400).json({ message: "Cette relation est déjà fermée" });
+      }
 
-      const otherId = relation.seniorId === userId ? relation.juniorId : relation.seniorId;
-      await storage.createNotification({
-        user: { connect: { id: otherId } },
-        type: "SYSTEM",
-        title: "Relation fermée",
-        message: `${req.user!.firstName} ${req.user!.lastName} a mis fin à la relation.`,
-        link: `/relations/${relation.id}`,
-      });
+      const n = closed.cancelled.length;
+      const cancelledLine = n > 0
+        ? ` ${n === 1 ? "La rencontre prévue est annulée" : `Les ${n} rencontres prévues sont annulées`}.`
+        : "";
+      const name = `${req.user!.firstName} ${req.user!.lastName}`;
+      // An admin closing tells both people; otherwise, the other one.
+      const toNotify = req.user!.role === "ADMIN" && userId !== relation.seniorId && userId !== relation.juniorId
+        ? [relation.seniorId, relation.juniorId]
+        : [relation.seniorId === userId ? relation.juniorId : relation.seniorId];
+      for (const id of toNotify) {
+        await storage.createNotification({
+          user: { connect: { id } },
+          type: "SYSTEM",
+          title: "Relation fermée",
+          message: req.user!.role === "ADMIN"
+            ? `L'équipe ${PLATFORM_NAME} a mis fin à la relation.${cancelledLine}`
+            : `${name} a mis fin à la relation.${cancelledLine}`,
+          link: `/relations/${relation.id}`,
+        });
+      }
+      if (n > 0) {
+        sendSSEEvent(relation.juniorId, "invalidate", { queryKey: ["/api/relations"] });
+        sendSSEEvent(relation.seniorId, "invalidate", { queryKey: ["/api/relations"] });
+      }
 
-      res.json(updated);
+      res.json(closed.relation);
     } catch (err) {
       console.error("[CLOSE_RELATION] Error:", err);
       res.status(500).json({ message: "Erreur" });
@@ -1935,6 +2013,9 @@ export async function registerRoutes(
       }
       if (intervention.status !== "PROPOSED") {
         return res.status(400).json({ message: "Cette rencontre ne peut plus être confirmée" });
+      }
+      if (intervention.relation.status === "CLOSED") {
+        return res.status(400).json({ message: "Cette relation est fermée : la rencontre ne peut plus être confirmée" });
       }
 
       const updated = await storage.confirmIntervention(intervention.id);
@@ -2721,6 +2802,31 @@ export async function registerRoutes(
     }
   });
 
+  // Undoes a suspension (by an admin, or a teacher's « Ce n'est pas mon élève »
+  // made by mistake). Only a suspended account: a pending one goes through
+  // /validate. The person is told by notification and may log in again.
+  app.patch("/api/admin/users/:id/reactivate", requireAdmin, async (req, res) => {
+    try {
+      const user = await storage.getUser(getParam(req, "id"));
+      if (!user) return res.status(404).json({ message: "Utilisateur non trouvé" });
+      if (user.status !== "SUSPENDED") {
+        return res.status(400).json({ message: "Seul un compte suspendu peut être réactivé" });
+      }
+      const updated = await storage.updateUser(user.id, { status: "ACTIVE" });
+      await storage.createNotification({
+        user: { connect: { id: user.id } },
+        type: "SYSTEM",
+        title: "Compte réactivé",
+        message: `L'équipe ${PLATFORM_NAME} a réactivé votre compte.`,
+        link: null,
+      });
+      res.json(sanitizeUser(updated));
+    } catch (err) {
+      console.error("[ADMIN_REACTIVATE] Error:", err);
+      res.status(500).json({ message: "Erreur" });
+    }
+  });
+
   app.delete("/api/admin/users/:id", requireAdmin, async (req, res) => {
     try {
       const user = await storage.getUser(getParam(req, "id"));
@@ -2828,7 +2934,8 @@ export async function registerRoutes(
       const payments = await storage.getPayments();
       res.json(payments.map((p) => ({
         ...p,
-        user: sanitizeUser(p.user),
+        // Account deleted: the payment stays, with the identity frozen at purchase.
+        user: p.user ? sanitizeUser(p.user) : null,
       })));
     } catch (err) {
       console.error("[ADMIN_PAYMENTS] Error:", err);
@@ -3205,7 +3312,7 @@ export async function registerRoutes(
     try {
       const reports = await storage.getReports();
       // The users come straight from the database: never send their password hash.
-      res.json(reports.map((r) => ({ ...r, reporter: sanitizeUser(r.reporter), target: r.target ? sanitizeUser(r.target) : null })));
+      res.json(reports.map((r) => ({ ...r, reporter: r.reporter ? sanitizeUser(r.reporter) : null, target: r.target ? sanitizeUser(r.target) : null })));
     } catch (err) {
       console.error("[ADMIN_REPORTS] Error:", err);
       res.status(500).json({ message: "Erreur" });
@@ -3322,7 +3429,8 @@ export async function registerRoutes(
         id: r.id,
         status: r.status,
         createdAt: r.createdAt,
-        senior: sanitizeUserPublic(r.senior),
+        // The teacher follows the student, not the senior: no e-mail nor date of birth.
+        senior: counterpartProfile(r.senior, { fullName: r.status === "ACTIVE" }),
         interventions: (r.interventions || []).map((i) => ({
           id: i.id,
           scheduledDate: i.scheduledDate,
@@ -3553,8 +3661,7 @@ export async function registerRoutes(
       const relations = await storage.getRelationsBySeniorId(linkedSeniorId);
       res.json(relations.map((r) => ({
         ...r,
-        senior: sanitizeUserPublic(r.senior),
-        junior: sanitizeUserPublic(r.junior),
+        ...relationSidesFor(req.user!, r),
         // A referent sees the senior's feedback, never the junior's.
         interventions: r.interventions.map((i) =>
           scopeInterventionFeedback(i, "REFERENT_SENIOR", req.user!.id, r.seniorId)

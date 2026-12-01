@@ -310,8 +310,8 @@ model AdminRecommendation {
   juniorId  String
   note      String?
 
-  senior    User     @relation("ReceivedRecommendations", fields: [seniorId], references: [id])
-  junior    User     @relation("IsRecommendedFor", fields: [juniorId], references: [id])
+  senior    User     @relation("ReceivedRecommendations", fields: [seniorId], references: [id], onDelete: Cascade)
+  junior    User     @relation("IsRecommendedFor", fields: [juniorId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
 
@@ -320,8 +320,13 @@ model AdminRecommendation {
 
 model PaymentRecord {
   id        String   @id @default(cuid())
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // Null once the buyer's account is deleted: the payment itself is kept
+  // 10 years (accounting proof), identified by buyerName / buyerEmail.
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  // Buyer identity frozen at purchase time (decision of 2026-12-01).
+  buyerName  String?
+  buyerEmail String?
   amount    Float
   label     String
   date      DateTime @default(now())
@@ -380,13 +385,15 @@ model CreditLedger {
 
 model Report {
   id         String    @id @default(cuid())
-  reporterId String
+  // Null once the reporter's account is deleted: the report stays, anonymous
+  // (spotting repeated behaviour toward minors or seniors, decision of 2026-12-01).
+  reporterId String?
   targetId   String?
   relationId String?
 
-  reporter   User      @relation("Reporter", fields: [reporterId], references: [id])
-  target     User?     @relation("Target", fields: [targetId], references: [id])
-  relation   Relation? @relation(fields: [relationId], references: [id])
+  reporter   User?     @relation("Reporter", fields: [reporterId], references: [id], onDelete: SetNull)
+  target     User?     @relation("Target", fields: [targetId], references: [id], onDelete: SetNull)
+  relation   Relation? @relation(fields: [relationId], references: [id], onDelete: SetNull)
 
   reason      String
   message     String    @default("")

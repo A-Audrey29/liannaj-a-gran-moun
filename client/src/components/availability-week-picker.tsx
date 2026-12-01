@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CalendarClock, ChevronLeft, ChevronRight } from "lucide-react";
 import type { Availability, Intervention } from "@shared/schema";
-import { estMineur, jourInterdit, zonesAutoriseesMineur } from "@shared/mineurs";
+import { jourInterdit, zonesAutoriseesMineur } from "@shared/mineurs";
 import { mergeAvailabilities, overlaps, type Interval } from "@shared/availability";
 import {
   addDaysISO,
@@ -27,8 +27,8 @@ export interface FreeSlot {
 interface Props {
   juniorId: string;
   juniorName: string;
-  /** Date de naissance du jeune : s'il est mineur, les zones interdites sont grisées. */
-  juniorBirthDate?: string | null;
+  /** Minor today (sent by the server instead of the date of birth). Unknown = treated as minor. */
+  juniorIsMinor?: boolean;
   /** Rencontres déjà planifiées sur la relation — affichées et soustraites. */
   interventions: Intervention[];
   /** null quand l'utilisateur ne peut pas proposer (lecture seule). */
@@ -59,7 +59,7 @@ function subtractBusy(free: Interval[], busy: Interval[]): Interval[] {
   return result.filter((s) => s.endAt.getTime() - s.startAt.getTime() >= 30 * 60_000);
 }
 
-export default function AvailabilityWeekPicker({ juniorId, juniorName, juniorBirthDate, interventions, onPickSlot }: Props) {
+export default function AvailabilityWeekPicker({ juniorId, juniorName, juniorIsMinor, interventions, onPickSlot }: Props) {
   const [weekStart, setWeekStart] = useState(() => startOfWeekISO(todayISO()));
   const [pickedSlot, setPickedSlot] = useState<FreeSlot | null>(null);
 
@@ -77,7 +77,7 @@ export default function AvailabilityWeekPicker({ juniorId, juniorName, juniorBir
       return { startAt, endAt: new Date(startAt.getTime() + i.durationMinutes * 60_000) };
     });
 
-  const mineur = estMineur(juniorBirthDate ? new Date(juniorBirthDate) : null, new Date());
+  const mineur = juniorIsMinor ?? true;
   const merged = mergeAvailabilities(availabilities || []);
   // Un mineur ne peut pas travailler le dimanche, les jours fériés ni hors 6 h-22 h :
   // on ne propose pas ces créneaux (le serveur les refuserait).
