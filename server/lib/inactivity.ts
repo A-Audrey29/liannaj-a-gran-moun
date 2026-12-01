@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { pool } from "../db";
+import { JOB_LOCK_IDS } from "./job-locks";
 import { sendEmail } from "./email";
 import { getInactivityWarningEmailHtml } from "./email-templates";
 import { PLATFORM_NAME } from "../../shared/branding";
@@ -18,7 +19,7 @@ import {
  * Verrou consultatif Postgres de ce job, distinct de ceux des autres relances
  * (4_812_357 à 4_812_359) : évite un double envoi si deux instances tournent.
  */
-const INACTIVITY_LOCK_ID = 4_812_360;
+const INACTIVITY_LOCK_ID = JOB_LOCK_IDS.inactivity;
 
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 /**

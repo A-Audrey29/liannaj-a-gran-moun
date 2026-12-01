@@ -52,7 +52,7 @@ declare global {
   }
 }
 
-function mapUserToSession(user: any): Express.User {
+export function mapUserToSession(user: any): Express.User {
   return {
     id: user.id,
     email: user.email,

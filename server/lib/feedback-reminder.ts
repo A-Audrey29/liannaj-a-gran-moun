@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { pool } from "../db";
+import { JOB_LOCK_IDS } from "./job-locks";
 import { sendEmail } from "./email";
 import { getFeedbackReminderEmailHtml } from "./email-templates";
 import { gpParts, MOIS_LONGS } from "../../shared/dates";
@@ -28,7 +29,7 @@ import { getBaseUrl } from "../env";
  */
 const RAPPEL_ABANDON_APRES_MS = 7 * 24 * 60 * 60 * 1000;
 
-const FEEDBACK_REMINDER_LOCK_ID = 4_812_357;
+const FEEDBACK_REMINDER_LOCK_ID = JOB_LOCK_IDS.feedbackReminder;
 
 export async function checkAndSendFeedbackReminders() {
   const client = await pool.connect();

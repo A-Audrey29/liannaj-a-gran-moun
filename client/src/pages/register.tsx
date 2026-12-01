@@ -2,7 +2,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { insertUserBaseSchema, requireValidatorContact, requireTermsAccepted, juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR, type InsertUser, type Category } from "@shared/schema";
+import { insertUserBaseSchema, requireValidatorContact, requireTermsAccepted, juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR, juniorOldEnough, JUNIOR_AGE_ERROR, BIRTH_YEAR_MIN, type InsertUser, type Category } from "@shared/schema";
 import { PLATFORM_NAME } from "@shared/branding";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -29,7 +29,7 @@ const registerSchema = insertUserBaseSchema.extend({
 }).refine(
   (data) => data.password === data.confirmPassword,
   { message: "Les mots de passe ne correspondent pas", path: ["confirmPassword"] }
-).superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR);
+).superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(juniorOldEnough, JUNIOR_AGE_ERROR);
 
 // Human names of the fields, to say WHERE the problem is in the summary.
 const FIELD_LABELS: Record<string, string> = {
@@ -379,7 +379,7 @@ export default function Register() {
                       <FormItem>
                         <FormLabel>Date de naissance</FormLabel>
                         <FormControl>
-                          <Input type="date" {...field} data-testid="input-birthDate" />
+                          <Input type="date" min={`${BIRTH_YEAR_MIN}-01-01`} max={new Date().toISOString().slice(0, 10)} {...field} data-testid="input-birthDate" />
                         </FormControl>
                         <FormMessage />
                       </FormItem>

@@ -448,8 +448,10 @@ export interface IStorage {
 
   getTeacherComments(studentId: string): Promise<(TeacherComment & { teacher: User })[]>;
   createTeacherComment(teacherId: string, studentId: string, content: string): Promise<TeacherComment>;
-  updateTeacherComment(id: string, teacherId: string, content: string): Promise<TeacherComment>;
-  deleteTeacherComment(id: string, teacherId: string): Promise<void>;
+  /** Null when the comment does not exist or belongs to another teacher. */
+  updateTeacherComment(id: string, teacherId: string, content: string): Promise<TeacherComment | null>;
+  /** False when the comment does not exist or belongs to another teacher. */
+  deleteTeacherComment(id: string, teacherId: string): Promise<boolean>;
   getAllTeacherComments(): Promise<(TeacherComment & { teacher: User; student: User })[]>;
 
   getAllTeachers(): Promise<User[]>;
@@ -1951,12 +1953,14 @@ class DatabaseStorage implements IStorage {
     return prisma.teacherComment.create({ data: { teacherId, studentId, content } });
   }
 
-  async updateTeacherComment(id: string, teacherId: string, content: string): Promise<TeacherComment> {
-    return prisma.teacherComment.update({ where: { id, teacherId }, data: { content } });
+  async updateTeacherComment(id: string, teacherId: string, content: string): Promise<TeacherComment | null> {
+    const { count } = await prisma.teacherComment.updateMany({ where: { id, teacherId }, data: { content } });
+    return count ? prisma.teacherComment.findUnique({ where: { id } }) : null;
   }
 
-  async deleteTeacherComment(id: string, teacherId: string): Promise<void> {
-    await prisma.teacherComment.delete({ where: { id, teacherId } });
+  async deleteTeacherComment(id: string, teacherId: string): Promise<boolean> {
+    const { count } = await prisma.teacherComment.deleteMany({ where: { id, teacherId } });
+    return count > 0;
   }
 
   async getAllTeacherComments(): Promise<(TeacherComment & { teacher: User; student: User })[]> {

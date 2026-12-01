@@ -9,7 +9,7 @@ import fs from "fs";
 import rateLimit from "express-rate-limit";
 import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
-import { requireAuth, requireAdmin } from "./auth";
+import { requireAuth, requireAdmin, mapUserToSession } from "./auth";
 import { checkInactiveAccounts, listInactiveAccounts } from "./lib/inactivity";
 import { pool } from "./db";
 import { storage } from "./storage";
@@ -929,11 +929,10 @@ export async function registerRoutes(
         return res.status(400).json({ message: "Données invalides", errors: parsed.error.flatten() });
       }
       const updated = await storage.updateUser(req.user!.id, parsed.data);
-      const { password, validationToken, validationExpiry, ...safeUser } = updated as any;
-      req.login(safeUser, (err) => {
-        if (err) return res.status(500).json({ message: "Erreur session" });
-        res.json({ user: safeUser });
-      });
+      // Same shape as GET /api/auth/me: never the internal columns
+      // (validatorEmail, inactivityWarnedAt...). The session reloads the user
+      // from the database on each request, so no req.login() is needed.
+      res.json({ user: mapUserToSession(updated) });
     } catch (err) {
       res.status(500).json({ message: "Erreur lors de la mise à jour du profil" });
     }
@@ -2229,7 +2228,9 @@ export async function registerRoutes(
       }
       if (!canJuniorDecline(intervention)) {
         return res.status(400).json({
-          message: "Vous avez déjà accepté cet atelier : seule l'équipe FEVES peut l'annuler.",
+          message: intervention.status === "CONFIRMED"
+            ? "Vous avez déjà accepté cet atelier : seule l'équipe FEVES peut l'annuler."
+            : "Cette demande n'est plus en attente : il n'y a rien à refuser.",
         });
       }
 
@@ -2301,12 +2302,24 @@ export async function registerRoutes(
       }
       const parsed = createAvailabilitySchema.safeParse(req.body);
       if (!parsed.success) {
-        return res.status(400).json({ message: "Données invalides", errors: parsed.error.flatten().fieldErrors });
+        return res.status(400).json({
+          message: parsed.error.issues[0]?.message ?? "Données invalides",
+          errors: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const startAt = new Date(parsed.data.startAt);
+      const endAt = new Date(parsed.data.endAt);
+      // Same kind only: an UNAVAILABLE block over an AVAILABLE one is how an
+      // exception is written.
+      const overlapping = (await storage.getAvailabilitiesInRange(req.user!.id, startAt, endAt))
+        .some((a) => a.kind === parsed.data.kind);
+      if (overlapping) {
+        return res.status(409).json({ message: "Ce créneau chevauche un créneau déjà déclaré" });
       }
       const availability = await storage.createAvailability({
         userId: req.user!.id,
-        startAt: new Date(parsed.data.startAt),
-        endAt: new Date(parsed.data.endAt),
+        startAt,
+        endAt,
         kind: parsed.data.kind,
       });
       res.status(201).json(availability);
@@ -3528,6 +3541,7 @@ export async function registerRoutes(
       if (!parsed.success) return res.status(400).json({ message: "Données invalides", errors: parsed.error.flatten().fieldErrors });
 
       const comment = await storage.updateTeacherComment(getParam(req, "commentId"), teacherId, parsed.data.content);
+      if (!comment) return res.status(404).json({ message: "Commentaire introuvable" });
       res.json(comment);
     } catch (err) {
       console.error("[TEACHER_UPDATE_COMMENT] Error:", err);
@@ -3539,7 +3553,8 @@ export async function registerRoutes(
   app.delete("/api/teacher/students/:studentId/comments/:commentId", requireTeacher, async (req, res) => {
     try {
       const teacherId = (req.user as any).id;
-      await storage.deleteTeacherComment(getParam(req, "commentId"), teacherId);
+      const deleted = await storage.deleteTeacherComment(getParam(req, "commentId"), teacherId);
+      if (!deleted) return res.status(404).json({ message: "Commentaire introuvable" });
       res.json({ message: "Commentaire supprimé" });
     } catch (err) {
       console.error("[TEACHER_DELETE_COMMENT] Error:", err);

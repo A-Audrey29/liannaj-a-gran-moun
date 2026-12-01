@@ -3,6 +3,43 @@ import { NPS_MIN_SCORE, NPS_MAX_SCORE } from "./nps";
 import { DEFAULT_WORKSHOP_MINUTES, MAX_WORKSHOP_MINUTES } from "./credits";
 import { CANCEL_REASON_MAX } from "./meeting-check";
 
+/** Length caps of the profile fields (a 50 000-char first name was accepted before the 2026-12-01 audit). */
+export const NAME_MAX = 80;
+export const TEXT_MAX = 200;
+const NAME_TOO_LONG = `${NAME_MAX} caractères au plus`;
+const TEXT_TOO_LONG = `${TEXT_MAX} caractères au plus`;
+
+/**
+ * Minimum age of a junior at sign-up: 16, the legal age to sign an
+ * employment contract (Code du travail L.4153-1 ; the 14-15 exception covers
+ * school holidays only, not the CDI intermittent used by FEVES).
+ */
+export const JUNIOR_MIN_AGE = 16;
+export const BIRTH_YEAR_MIN = 1900;
+
+/** Full years between a "YYYY-MM-DD" birth date and `now` (administrative date, read in UTC). */
+export function ageOn(birthISO: string, now: Date): number {
+  const [y, m, d] = birthISO.split("-").map(Number);
+  let age = now.getUTCFullYear() - y;
+  if (now.getUTCMonth() + 1 < m || (now.getUTCMonth() + 1 === m && now.getUTCDate() < d)) age--;
+  return age;
+}
+
+/** "YYYY-MM-DD", a real calendar day, between 1900 and today. Empty = not given. */
+const birthDateField = z.preprocess(
+  (val) => (val === "" ? undefined : val),
+  z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Date de naissance invalide")
+    .refine((v) => {
+      const d = new Date(`${v}T00:00:00Z`);
+      return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+    }, "Date de naissance invalide")
+    .refine((v) => Number(v.slice(0, 4)) >= BIRTH_YEAR_MIN, "Date de naissance invalide")
+    .refine((v) => new Date(`${v}T00:00:00Z`) <= new Date(), "La date de naissance ne peut pas être dans le futur")
+    .optional(),
+);
+
 export type Role = "ADMIN" | "SENIOR" | "JUNIOR" | "REFERENT_SENIOR" | "TEACHER";
 export type UserStatus = "PENDING_VALIDATION" | "ACTIVE" | "SUSPENDED" | "BANNED";
 export type RelationStatus = "PENDING" | "PENDING_FIRST_MEETING" | "ACTIVE" | "PAUSED" | "CLOSED";
@@ -135,14 +172,14 @@ export const updateTeacherCommentSchema = z.object({
 
 export const updateStudentBioSchema = z.object({
   bio: z.preprocess((v) => (v === "" ? undefined : v), z.string().max(500).optional()),
-  desiredActivity: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
+  desiredActivity: z.preprocess((v) => (v === "" ? undefined : v), z.string().max(TEXT_MAX, TEXT_TOO_LONG).optional()),
 });
 
 export const createTeacherSchema = z.object({
   email: z.string().email("Email invalide"),
   password: z.string().min(6, "Le mot de passe doit faire au moins 6 caractères"),
-  firstName: z.string().min(1, "Prénom requis"),
-  lastName: z.string().min(1, "Nom requis"),
+  firstName: z.string().trim().min(1, "Prénom requis").max(NAME_MAX, NAME_TOO_LONG),
+  lastName: z.string().trim().min(1, "Nom requis").max(NAME_MAX, NAME_TOO_LONG),
   phone: z.preprocess((v) => (v === "" ? undefined : v), z.string().optional()),
 });
 
@@ -157,7 +194,7 @@ export const loginSchema = z.object({
 
 const optionalString = z.preprocess(
   (val) => (val === "" ? undefined : val),
-  z.string().optional()
+  z.string().max(TEXT_MAX, TEXT_TOO_LONG).optional()
 );
 
 const optionalEmail = z.preprocess(
@@ -179,10 +216,10 @@ const isDev = typeof process !== "undefined"
 export const insertUserBaseSchema = z.object({
   email: z.string().email("Email invalide"),
   password: z.string().min(6, "Le mot de passe doit faire au moins 6 caractères"),
-  firstName: z.string().min(1, "Prénom requis"),
-  lastName: z.string().min(1, "Nom requis"),
+  firstName: z.string().trim().min(1, "Prénom requis").max(NAME_MAX, NAME_TOO_LONG),
+  lastName: z.string().trim().min(1, "Nom requis").max(NAME_MAX, NAME_TOO_LONG),
   role: z.enum(["SENIOR", "JUNIOR"]),
-  birthDate: optionalString,
+  birthDate: birthDateField,
   phone: optionalString,
   address: optionalString,
   city: optionalString,
@@ -263,8 +300,12 @@ export function requireValidatorContact(
 export const juniorHasBirthDate = (data: { role: string; birthDate?: string }) =>
   data.role !== "JUNIOR" || (!!data.birthDate && !Number.isNaN(new Date(data.birthDate).getTime()));
 export const JUNIOR_BIRTHDATE_ERROR = { message: "Date de naissance requise pour un jeune", path: ["birthDate"] };
+/** A junior must be at least JUNIOR_MIN_AGE (the format itself is checked by birthDateField). */
+export const juniorOldEnough = (data: { role: string; birthDate?: string }) =>
+  data.role !== "JUNIOR" || !data.birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate) || ageOn(data.birthDate, new Date()) >= JUNIOR_MIN_AGE;
+export const JUNIOR_AGE_ERROR = { message: `Il faut avoir au moins ${JUNIOR_MIN_AGE} ans pour s'inscrire comme jeune`, path: ["birthDate"] };
 
-export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(
+export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(juniorOldEnough, JUNIOR_AGE_ERROR).refine(
   (data) => data.email.toLowerCase().trim() !== data.validatorEmail.toLowerCase().trim(),
   { message: "Le validateur ne peut pas être vous-même", path: ["validatorEmail"] }
 ).refine(
@@ -334,15 +375,26 @@ export const npsSchema = z.object({
   reason: z.string().trim().max(1000).nullish(),
 });
 
+/** A single slot covers one day at most (longer periods go through the weekly pattern). */
+export const AVAILABILITY_MAX_HOURS = 24;
+
 export const createAvailabilitySchema = z
   .object({
-    startAt: z.string().min(1),
-    endAt: z.string().min(1),
+    startAt: isoDateTime,
+    endAt: isoDateTime,
     kind: z.enum(["AVAILABLE", "UNAVAILABLE"]).default("AVAILABLE"),
   })
   .refine((data) => new Date(data.endAt) > new Date(data.startAt), {
-    message: "endAt doit être après startAt",
+    message: "La fin doit être après le début",
     path: ["endAt"],
+  })
+  .refine(
+    (data) => new Date(data.endAt).getTime() - new Date(data.startAt).getTime() <= AVAILABILITY_MAX_HOURS * 3_600_000,
+    { message: `Un créneau dure ${AVAILABILITY_MAX_HOURS} h au plus`, path: ["endAt"] },
+  )
+  .refine((data) => new Date(data.endAt) > new Date(), {
+    message: "Ce créneau est déjà passé",
+    path: ["startAt"],
   });
 
 const timeHHMM = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Format attendu HH:MM");
@@ -422,8 +474,8 @@ export const updateUserCategoriesSchema = z.object({
 export type UpdateUserCategoriesInput = z.infer<typeof updateUserCategoriesSchema>;
 
 export const updateProfileSchema = z.object({
-  firstName: z.string().min(1, "Prénom requis").optional(),
-  lastName: z.string().min(1, "Nom requis").optional(),
+  firstName: z.string().trim().min(1, "Prénom requis").max(NAME_MAX, NAME_TOO_LONG).optional(),
+  lastName: z.string().trim().min(1, "Nom requis").max(NAME_MAX, NAME_TOO_LONG).optional(),
   phone: optionalString,
   address: optionalString,
   city: optionalString,
@@ -465,8 +517,8 @@ export interface CreditLedgerEntry {
 export const createPaymentSchema = z.object({
   userId: z.string().min(1, "Utilisateur requis"),
   amount: z.number().positive("Montant doit être positif"),
-  label: z.string().min(1, "Libellé requis"),
-  date: z.string().optional(),
+  label: z.string().min(1, "Libellé requis").max(TEXT_MAX, TEXT_TOO_LONG),
+  date: z.string().refine((v) => !Number.isNaN(new Date(v).getTime()), "Date invalide").optional(),
   credits: z.number().int().positive().optional(),
 });
 
@@ -510,8 +562,8 @@ export const resetPasswordSchema = z.object({
 export const createAdminSchema = z.object({
   email: z.string().email("Email invalide"),
   password: z.string().min(6, "Le mot de passe doit faire au moins 6 caractères"),
-  firstName: z.string().min(1, "Prénom requis"),
-  lastName: z.string().min(1, "Nom requis"),
+  firstName: z.string().trim().min(1, "Prénom requis").max(NAME_MAX, NAME_TOO_LONG),
+  lastName: z.string().trim().min(1, "Nom requis").max(NAME_MAX, NAME_TOO_LONG),
 });
 
 /**
@@ -543,8 +595,8 @@ export const refuseRegistrationSchema = z.object({
 export const createReferentSchema = z.object({
   email: z.string().email("Email invalide"),
   password: z.string().min(6, "Le mot de passe doit faire au moins 6 caractères"),
-  firstName: z.string().min(1, "Prénom requis"),
-  lastName: z.string().min(1, "Nom requis"),
+  firstName: z.string().trim().min(1, "Prénom requis").max(NAME_MAX, NAME_TOO_LONG),
+  lastName: z.string().trim().min(1, "Nom requis").max(NAME_MAX, NAME_TOO_LONG),
   linkedSeniorId: z.string().min(1, "Sénior lié requis"),
   phone: z.preprocess((val) => (val === "" ? undefined : val), z.string().optional()),
 });

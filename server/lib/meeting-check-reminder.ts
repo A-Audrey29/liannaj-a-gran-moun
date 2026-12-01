@@ -1,5 +1,6 @@
 import { storage } from "../storage";
 import { pool } from "../db";
+import { JOB_LOCK_IDS } from "./job-locks";
 import { sendEmail } from "./email";
 import { getMeetingCheckAdminEmailHtml } from "./email-templates";
 import { gpParts, MOIS_LONGS } from "../../shared/dates";
@@ -12,7 +13,7 @@ import { getBaseUrl } from "../env";
  * de feedback-reminder.ts (4_812_357), même raison d'être : éviter un double
  * envoi si plusieurs instances tournent en parallèle (cf. ce fichier).
  */
-const MEETING_CHECK_LOCK_ID = 4_812_358;
+const MEETING_CHECK_LOCK_ID = JOB_LOCK_IDS.meetingCheckReminder;
 
 /** Lien direct vers l'onglet admin où l'on clôture les rencontres. */
 export const MEETING_CHECK_ADMIN_PATH = "/admin?tab=rencontres";
