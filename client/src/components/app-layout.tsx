@@ -11,6 +11,7 @@ import { useState } from "react";
 import { usePageTabsRegistry } from "@/lib/page-tabs-context";
 import { Badge } from "@/components/ui/badge";
 import { spaceMenuLinks } from "@/lib/space-tabs";
+import EmailVerificationBanner from "@/components/email-verification-banner";
 
 function NavLinks({ authenticated, role, onClick }: { authenticated: boolean; role?: string; onClick?: () => void }) {
   const [location] = useLocation();
@@ -177,6 +178,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </header>
 
       <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
+        <EmailVerificationBanner />
         {children}
       </main>
 

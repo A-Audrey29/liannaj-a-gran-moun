@@ -95,6 +95,11 @@ model User {
   validationToken     String?    @unique
   validationExpiry    DateTime?
 
+  // Adresse e-mail prouvee : la personne a clique le lien recu a cette adresse
+  // (inscription), ou le compte a ete cree depuis un lien envoye a cette
+  // adresse (aidant, professeur). Non bloquant : null = bandeau de rappel.
+  emailVerifiedAt     DateTime?
+
   subscriptionActive  Boolean    @default(false)
 
   // Planning habituel du jeune ([{ dayOfWeek, startTime, endTime }], heures

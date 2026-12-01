@@ -23,6 +23,8 @@ export interface AuthUser {
   trustedPersonName: string | null;
   trustedPersonEmail: string | null;
   linkedSeniorId: string | null;
+  /** Null = address not confirmed yet (reminder banner, never blocks). */
+  emailVerifiedAt: string | null;
   profilePhoto: string | null;
 }
 

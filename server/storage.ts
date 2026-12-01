@@ -561,6 +561,8 @@ class DatabaseStorage implements IStorage {
           ...aidant,
           role: "REFERENT_SENIOR",
           status: "ACTIVE",
+          // Created from the link sent to this very address: already proven.
+          emailVerifiedAt: new Date(),
           linkedSenior: { connect: { id: seniorId } },
         },
       });
@@ -592,7 +594,10 @@ class DatabaseStorage implements IStorage {
       const teacherUser =
         "teacherId" in teacher
           ? await tx.user.findUniqueOrThrow({ where: { id: teacher.teacherId } })
-          : await tx.user.create({ data: { ...teacher.newTeacher, role: "TEACHER", status: "ACTIVE" } });
+          : await tx.user.create({
+              // Created from the link sent to this very address: already proven.
+              data: { ...teacher.newTeacher, role: "TEACHER", status: "ACTIVE", emailVerifiedAt: new Date() },
+            });
       await tx.teacherStudent.upsert({
         where: { teacherId_studentId: { teacherId: teacherUser.id, studentId: juniorId } },
         create: { teacherId: teacherUser.id, studentId: juniorId },

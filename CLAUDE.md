@@ -169,6 +169,12 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   `bg-[#hex]` : `twMerge` retire `bg-primary` du `<Button>`), texte ≥ 12 px,
   cibles tactiles 44 px, `<img>` de photo de profil via `UserAvatar`. Garde-fous :
   `tests/accessibilite-mobile.test.ts`. Détail dans `docs/decisions.md`.
+- **Confirmation d'adresse e-mail** (2026-11-30) : non bloquante. `User.emailVerifiedAt`
+  (null = bandeau de rappel + badge admin, jamais de refus de connexion). Lien
+  signé, non stocké (`server/lib/email-verification.ts`), confirmé par un clic
+  sur `/confirmer-email` (POST), jamais par un GET. Aidant/prof créés depuis le
+  lien de validation = confirmés d'office. Le sénior/jeune reçoit un e-mail à
+  l'inscription et à l'ouverture du compte. Détail dans `docs/decisions.md`.
 - **Suppression de compte** : jamais automatique. `POST /api/account/deletion-request`
   dépose une demande chez les admins (onglet Signalements) ; un humain supprime.
 - **NPS** (exigence du financeur): réponses dans `NpsResponse`, **jamais** en
