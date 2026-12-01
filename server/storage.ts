@@ -18,9 +18,10 @@ import { effectiveWarnedAt, householdActivity, type HouseholdMember } from "../s
  * purchase that is the buyer (senior or aidant); for a payment entered by an
  * admin, the user the payment was entered for, not the admin.
  */
-export type LedgerPayment = { user: { id: string; firstName: string; lastName: string } };
+/** Payer of a purchase: null user once their account is deleted (buyerName stays). */
+export type LedgerPayment = { user: { id: string; firstName: string; lastName: string } | null; buyerName: string | null };
 const LEDGER_PAYMENT_INCLUDE = {
-  select: { user: { select: { id: true, firstName: true, lastName: true } } },
+  select: { user: { select: { id: true, firstName: true, lastName: true } }, buyerName: true },
 } as const;
 
 /** An inactive account with its household activity already resolved. */
@@ -227,6 +228,7 @@ export interface IStorage {
   getRelationBySeniorAndJunior(seniorId: string, juniorId: string): Promise<Relation | null>;
   createRelation(seniorId: string, juniorId: string): Promise<Relation>;
   updateRelationStatus(id: string, status: string): Promise<Relation>;
+  closeRelation(id: string, byId: string, now?: Date): Promise<{ relation: Relation; cancelled: Intervention[] } | null>;
 
   getIntervention(id: string): Promise<Intervention | null>;
   getInterventionsByRelation(relationId: string): Promise<Intervention[]>;
@@ -349,7 +351,7 @@ export interface IStorage {
     declaration: { firstName: string; lastName: string; email: string },
     now?: Date
   ): Promise<WithdrawalResult>;
-  getPayments(): Promise<(PaymentRecord & { user: User })[]>;
+  getPayments(): Promise<(PaymentRecord & { user: User | null })[]>;
   getPaymentByExternalId(externalPaymentId: string): Promise<PaymentRecord | null>;
   getCreditBalance(seniorId: string): Promise<number>;
   /** Ledger with, for a purchase, the person who paid (the payment's user). */
@@ -407,7 +409,7 @@ export interface IStorage {
   deletePushSubscription(endpoint: string): Promise<void>;
 
   createReport(data: { reporterId: string; targetId?: string; relationId?: string; reason: string; message: string }): Promise<Report>;
-  getReports(): Promise<(Report & { reporter: User; target: User | null })[]>;
+  getReports(): Promise<(Report & { reporter: User | null; target: User | null })[]>;
   getOpenReportCount(): Promise<number>;
   updateReportStatus(id: string, status: string, handledNote: string): Promise<Report>;
   findOpenReportByReason(reporterId: string, reason: string): Promise<Report | null>;
@@ -700,6 +702,44 @@ class DatabaseStorage implements IStorage {
     return prisma.relation.update({
       where: { id },
       data: { status: status as any },
+    });
+  }
+
+  /**
+   * Closes a relation and cancels its meetings still to come (proposed or
+   * confirmed, starting after `now`), in one transaction: the senior's credits
+   * are freed (they derive from reserving statuses) and nothing is left for
+   * the junior to confirm nor for the 48 h auto-closure to debit. Meetings
+   * already started or past stay as they are: they took place, or are being
+   * declared. Decision of 2026-12-01.
+   * Null when the relation was already closed (concurrent click).
+   */
+  async closeRelation(
+    id: string,
+    byId: string,
+    now: Date = new Date(),
+  ): Promise<{ relation: Relation; cancelled: Intervention[] } | null> {
+    return prisma.$transaction(async (tx) => {
+      const { count } = await tx.relation.updateMany({
+        where: { id, status: { not: "CLOSED" } },
+        data: { status: "CLOSED" },
+      });
+      if (count === 0) return null;
+      const upcoming = await tx.intervention.findMany({
+        where: { relationId: id, status: { in: [...RESERVING_STATUSES] }, scheduledDate: { gt: now } },
+      });
+      if (upcoming.length > 0) {
+        await tx.intervention.updateMany({
+          where: { id: { in: upcoming.map((i) => i.id) } },
+          data: { status: "CANCELLED" },
+        });
+        await tx.interventionCancellation.createMany({
+          data: upcoming.map((i) => ({ interventionId: i.id, cancelledById: byId, reason: "Relation fermée" })),
+          skipDuplicates: true,
+        });
+      }
+      const relation = await tx.relation.findUniqueOrThrow({ where: { id } });
+      return { relation, cancelled: upcoming.map((i) => ({ ...i, status: "CANCELLED" as const })) };
     });
   }
 
@@ -1087,6 +1127,20 @@ class DatabaseStorage implements IStorage {
       // NPS answers survive as anonymous scores (FK is SET NULL). The free-text
       // reason may identify the person, so it goes with the account.
       prisma.npsResponse.updateMany({ where: { userId: id }, data: { reason: null } }),
+      // Reports filed by the person stay, anonymous (reporterId SET NULL). Their
+      // own deletion request carries their name and e-mail by construction:
+      // emptied, and closed since the deletion answers it.
+      prisma.report.updateMany({
+        where: { reporterId: id, reason: "ACCOUNT_DELETION" },
+        data: {
+          message: "[Demande de suppression de compte] Compte supprimé.",
+          status: "HANDLED",
+          handledNote: "Compte supprimé.",
+          handledAt: new Date(),
+        },
+      }),
+      // Payments stay 10 years (userId SET NULL, buyerName / buyerEmail kept);
+      // admin recommendations go with the account (CASCADE).
       prisma.user.delete({ where: { id } }),
     ]);
   }
@@ -1124,9 +1178,16 @@ class DatabaseStorage implements IStorage {
 
   async createPayment(data: { userId: string; amount: number; label: string; date?: Date; credits?: number; creditSeniorId?: string | null; triggeredById: string; externalPaymentId?: string | null; earlyStartRequestedAt?: Date | null }): Promise<PaymentRecord> {
     return prisma.$transaction(async (tx) => {
+      // Buyer identity frozen now: the payment outlives the account (10 years).
+      const buyer = await tx.user.findUnique({
+        where: { id: data.userId },
+        select: { firstName: true, lastName: true, email: true },
+      });
       const payment = await tx.paymentRecord.create({
         data: {
           userId: data.userId,
+          buyerName: buyer ? `${buyer.firstName} ${buyer.lastName}` : null,
+          buyerEmail: buyer?.email ?? null,
           amount: data.amount,
           label: data.label,
           date: data.date || new Date(),
@@ -1439,7 +1500,7 @@ class DatabaseStorage implements IStorage {
     return count === 0 ? null : prisma.intervention.findUnique({ where: { id } });
   }
 
-  async getPayments(): Promise<(PaymentRecord & { user: User })[]> {
+  async getPayments(): Promise<(PaymentRecord & { user: User | null })[]> {
     return prisma.paymentRecord.findMany({
       include: { user: true },
       orderBy: { date: "desc" },
@@ -1752,7 +1813,7 @@ class DatabaseStorage implements IStorage {
     return prisma.report.create({ data });
   }
 
-  async getReports(): Promise<(Report & { reporter: User; target: User | null })[]> {
+  async getReports(): Promise<(Report & { reporter: User | null; target: User | null })[]> {
     return prisma.report.findMany({
       include: { reporter: true, target: true },
       orderBy: { createdAt: "desc" },

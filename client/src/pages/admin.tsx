@@ -71,6 +71,7 @@ import {
   CheckCheck,
   GraduationCap,
   ThumbsUp,
+  RotateCcw,
 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import type { User, Relation, Intervention, PaymentRecord, Notification, MeetingHistoryEntry } from "@shared/schema";
@@ -87,7 +88,7 @@ import { fmtTime, fmtDayLongMonthYear, gpParts } from "@/lib/availability-format
 
 type SafeUser = Omit<User, "password" | "validationToken" | "validationExpiry">;
 type RelationWithUsers = Relation & { senior: SafeUser; junior: SafeUser };
-type PaymentWithUser = PaymentRecord & { user: SafeUser };
+type PaymentWithUser = PaymentRecord & { user: SafeUser | null };
 type InterventionWithRelation = Intervention & { relation: Relation & { senior: SafeUser; junior: SafeUser } };
 type NotificationWithUser = Notification & { user: SafeUser };
 
@@ -286,6 +287,15 @@ function UsersTab() {
     onError: () => toast({ title: "Erreur", description: "Impossible de suspendre l'utilisateur", variant: "destructive" }),
   });
 
+  const reactivateMut = useMutation({
+    mutationFn: (id: string) => apiRequest("PATCH", `/api/admin/users/${id}/reactivate`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/users"] });
+      toast({ title: "Compte réactivé" });
+    },
+    onError: () => toast({ title: "Erreur", description: "Impossible de réactiver le compte", variant: "destructive" }),
+  });
+
   const deleteMut = useMutation({
     mutationFn: (id: string) => apiRequest("DELETE", `/api/admin/users/${id}`),
     onSuccess: () => {
@@ -461,6 +471,23 @@ function UsersTab() {
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent>Suspendre le compte utilisateur</TooltipContent>
+                </Tooltip>
+              )}
+              {u.status === "SUSPENDED" && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-green-700 border-green-300 hover:bg-green-50"
+                      onClick={() => reactivateMut.mutate(u.id)}
+                      disabled={reactivateMut.isPending}
+                      data-testid={`btn-reactivate-${u.id}`}
+                    >
+                      <RotateCcw className="w-3.5 h-3.5 mr-1" />Réactiver
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Réactiver le compte (la personne peut se reconnecter)</TooltipContent>
                 </Tooltip>
               )}
               {u.role !== "ADMIN" && (
@@ -1396,7 +1423,16 @@ function PaiementsTab() {
             <tbody>
               {payments.map((p) => (
                 <tr key={p.id} className="border-b last:border-0" data-testid={`row-payment-${p.id}`}>
-                  <td className="py-3 pr-4 font-medium">{p.user.firstName} {p.user.lastName}</td>
+                  <td className="py-3 pr-4 font-medium">
+                    {p.user ? (
+                      `${p.user.firstName} ${p.user.lastName}`
+                    ) : (
+                      <>
+                        {p.buyerName ?? "Acheteur inconnu"}{" "}
+                        <span className="text-xs text-muted-foreground">(compte supprimé)</span>
+                      </>
+                    )}
+                  </td>
                   <td className="py-3 pr-4">{p.amount.toFixed(2)} €</td>
                   <td className="py-3 pr-4">{p.label}</td>
                   <td className="py-3">{formatDate(p.date)}</td>
@@ -1919,9 +1955,14 @@ type ReportWithUsers = {
   handledNote: string | null;
   handledAt: string | null;
   createdAt: string;
-  reporter: SafeUser;
+  /** Null once the reporter's account is deleted (the report stays, anonymous). */
+  reporter: SafeUser | null;
   target: SafeUser | null;
 };
+
+function reporterLabel(reporter: SafeUser | null): string {
+  return reporter ? `${reporter.firstName} ${reporter.lastName}` : "Compte supprimé";
+}
 
 const REPORT_REASON_LABELS: Record<string, string> = {
   PERSON: "Problème avec une personne",
@@ -2000,7 +2041,7 @@ function SignalementsTab() {
                         <span className="text-sm font-medium">{REPORT_REASON_LABELS[r.reason] ?? r.reason}</span>
                       </div>
                       <p className="text-sm text-muted-foreground">
-                        De : <strong>{r.reporter.firstName} {r.reporter.lastName}</strong>
+                        De : <strong>{reporterLabel(r.reporter)}</strong>
                         {r.target && <> — Concernant : <strong>{r.target.firstName} {r.target.lastName}</strong></>}
                       </p>
                       {r.message && (
@@ -2057,7 +2098,7 @@ function SignalementsTab() {
           {dialogReport && (
             <div className="rounded-lg border bg-gray-50 p-3 text-sm space-y-1">
               <p><span className="font-semibold">Type :</span> {REPORT_REASON_LABELS[dialogReport.reason] ?? dialogReport.reason}</p>
-              <p><span className="font-semibold">De :</span> {dialogReport.reporter.firstName} {dialogReport.reporter.lastName}</p>
+              <p><span className="font-semibold">De :</span> {reporterLabel(dialogReport.reporter)}</p>
               {dialogReport.target && (
                 <p><span className="font-semibold">Concernant :</span> {dialogReport.target.firstName} {dialogReport.target.lastName}</p>
               )}

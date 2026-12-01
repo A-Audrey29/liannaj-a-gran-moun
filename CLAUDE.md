@@ -177,6 +177,15 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   l'inscription et à l'ouverture du compte. Détail dans `docs/decisions.md`.
 - **Suppression de compte** : jamais automatique. `POST /api/account/deletion-request`
   dépose une demande chez les admins (onglet Signalements) ; un humain supprime.
+  La suppression garde les paiements (`buyerName`/`buyerEmail` figés, 10 ans)
+  et les signalements (anonymes) : toute nouvelle FK vers `User` doit dire
+  `onDelete` (sinon RESTRICT bloque la suppression). Test : `audit-parcours.test.ts`.
+- **Profils entre senior et jeune** : jamais `sanitizeUserPublic` (liste noire)
+  vers l'autre partie, toujours `counterpartProfile` / `relationSidesFor`
+  (liste blanche) : pas d'e-mail, de date de naissance ni d'école ; nom en
+  initiale tant que la relation n'est pas active.
+- **Fermer une relation** passe par `storage.closeRelation` : annule les
+  rencontres à venir et rend le crédit dans la même transaction.
 - **NPS** (exigence du financeur): réponses dans `NpsResponse`, **jamais** en
   colonne d'`Intervention` (les routes à masquage de feedback la
   sérialiseraient). Éligibilité décidée côté serveur seulement (rôle senior /

@@ -29,7 +29,8 @@ import { fmtDayLongMonth } from "@shared/dates";
 import { ATELIERS } from "@shared/ateliers";
 import { insufficientCreditsNotice, FREE_FIRST_MEETING_MAX_MINUTES, MAX_WORKSHOP_MINUTES, defaultDurationMinutes } from "@shared/credits";
 
-type RelationDetail = Relation & { senior: UserType; junior: UserType; interventions: Intervention[] };
+// The other side comes as a counterpart profile (no e-mail nor date of birth); isMinor replaces it.
+type RelationDetail = Relation & { senior: UserType; junior: UserType & { isMinor?: boolean }; interventions: Intervention[] };
 
 function ParticipantCard({ user: u, label }: { user: UserType; label: string }) {
   return (
@@ -219,7 +220,7 @@ export default function RelationDetail() {
         <AvailabilityWeekPicker
           juniorId={relation.juniorId}
           juniorName={relation.junior.firstName}
-          juniorBirthDate={relation.junior.birthDate}
+          juniorIsMinor={relation.junior.isMinor}
           interventions={relation.interventions}
           onPickSlot={canPropose || canProposeFirst ? setPickedSlot : null}
         />

@@ -3,6 +3,48 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-12-01 — Corrections de l'audit des 5 parcours
+
+**Contexte.** Audit par rôle (senior, jeune, aidant, professeur, admin) sur
+`origin/main`. Cinq défauts sérieux, aucun couvert par les tests existants.
+
+**Suppression de compte.** Elle échouait (500) dès que la personne avait fait
+un signalement, demandé sa suppression ou été recommandée par l'admin
+(contraintes RESTRICT) : le parcours RGPD « demande → l'admin supprime » était
+cassé. Désormais :
+- les **paiements restent** (preuve comptable, 10 ans) : `PaymentRecord.userId`
+  devient nullable (SET NULL) et l'identité de l'acheteur est figée à l'achat
+  dans `buyerName` / `buyerEmail`. Écarté : garder sans identité (impossible à
+  rapprocher d'un remboursement), effacer (ce qui se faisait, à tort) ;
+- les **signalements restent, anonymes** (`reporterId` SET NULL) pour repérer
+  un comportement répété envers des mineurs ou des personnes âgées. La demande
+  de suppression elle-même contient nom et e-mail : son message est vidé et
+  elle passe « traitée » ;
+- les **recommandations de l'admin** partent avec le compte (CASCADE).
+Migration `20261201120000_account_deletion_keeps_payments` (avec `down.sql`).
+
+**Fermeture d'une relation.** Les rencontres à venir (proposées ou confirmées)
+sont annulées dans la même transaction (`storage.closeRelation`), le crédit
+est rendu et l'autre personne est prévenue. Les rencontres déjà commencées
+restent (elles ont eu lieu ou sont à déclarer). Le jeune ne peut plus
+confirmer une rencontre d'une relation fermée. Écarté : refuser la fermeture
+tant qu'il reste une rencontre (lourd pour un senior qui veut arrêter).
+
+**Ce que senior et jeune voient l'un de l'autre.** Liste blanche
+(`counterpartProfile`), plus jamais la liste noire `sanitizeUserPublic` entre
+eux : prénom, **initiale du nom** tant que la relation n'est pas active, ville,
+bio, photo, ateliers, `isMinor`. Jamais l'e-mail, la date de naissance,
+l'école ni les dates de compte (avant : envoyés à tout senior pour tous les
+jeunes, mineurs compris). Même règle dans les notifications et e-mails
+d'avant la relation active, et pour le professeur qui voit les seniors de son
+élève. Le sélecteur de créneaux reçoit `isMinor` au lieu de la date de
+naissance (inconnu = traité comme mineur).
+
+**Compte suspendu.** Bouton « Réactiver » (admin, `PATCH
+/api/admin/users/:id/reactivate`, suspendu → actif seulement). Message de
+connexion : « suspendu, écrivez à l'équipe » au lieu de « en attente de
+validation » ; en attente : « votre professeur » ou « votre aidant ».
+
 ## 2026-11-30 — E-mails à la personne inscrite et confirmation d'adresse (non bloquante)
 
 **Contexte.** Un sénior inscrit n'a reçu aucun e-mail : seul le valideur
