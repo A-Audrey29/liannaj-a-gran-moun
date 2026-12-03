@@ -55,6 +55,7 @@ import {
   Calendar,
   MapPin,
   Clock,
+  FileCheck,
   Loader2,
   UserCog,
   UserPlus,
@@ -82,6 +83,7 @@ import { CREDIT_OFFERS } from "@shared/credit-offers";
 import MessagerieAdminTab from "@/components/admin-messages-tab";
 import SatisfactionTab from "@/components/admin-satisfaction-tab";
 import InactivityTab, { INACTIVE_ACCOUNTS_KEY } from "@/components/admin-inactivity-tab";
+import AdminPiecesTab, { ADMIN_PIECES_COUNT_KEY } from "@/components/admin-pieces-tab";
 import CreditAdjustmentPanel from "@/components/admin-credit-adjustment";
 import type { InactiveAccount } from "@shared/inactivity";
 import { fmtTime, fmtDayLongMonthYear, gpParts } from "@/lib/availability-format";
@@ -101,6 +103,7 @@ const ADMIN_TABS = [
   { id: "paiements", label: "Paiements", icon: CreditCard },
   { id: "signalements", label: "Signalements", icon: Flag },
   { id: "satisfaction", label: "Satisfaction", icon: ThumbsUp },
+  { id: "pieces", label: "Pièces", icon: FileCheck },
   { id: "inactivite", label: "Inactivité", icon: Clock },
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "mon-compte", label: "Mon compte", icon: UserCog },
@@ -2258,6 +2261,12 @@ export default function Admin() {
   });
   const { data: inactiveAccounts = [] } = useQuery<InactiveAccount[]>({ queryKey: [INACTIVE_ACCOUNTS_KEY] });
   const toDeleteCount = inactiveAccounts.filter((a) => a.status === "TO_DELETE").length;
+  const { data: piecesCount } = useQuery<{ count: number }>({
+    queryKey: [ADMIN_PIECES_COUNT_KEY],
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchOnWindowFocus: true,
+  });
   const pendingUsers = users.filter((u) => u.status === "PENDING_VALIDATION").length;
   const pendingRelations = allRelations.filter((r) => r.status === "PENDING").length;
 
@@ -2267,6 +2276,7 @@ export default function Admin() {
     if (tabId === "signalements") return reportCount?.count ?? 0;
     if (tabId === "relations") return pendingRelations;
     if (tabId === "inactivite") return toDeleteCount;
+    if (tabId === "pieces") return piecesCount?.count ?? 0;
     return 0;
   }
 
@@ -2310,6 +2320,7 @@ export default function Admin() {
       {activeTab === "paiements" && <PaiementsTab />}
       {activeTab === "signalements" && <SignalementsTab />}
       {activeTab === "satisfaction" && <SatisfactionTab />}
+      {activeTab === "pieces" && <AdminPiecesTab />}
       {activeTab === "inactivite" && <InactivityTab roleLabel={roleLabel} />}
       {activeTab === "notifications" && <NotificationsAdminTab />}
       {activeTab === "mon-compte" && <MonCompteTab />}

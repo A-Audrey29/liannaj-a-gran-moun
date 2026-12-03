@@ -29,6 +29,7 @@ import MeetingHistory from "@/components/meeting-history";
 import { MeetingDoneButton } from "@/components/meeting-done-button";
 import { JuniorMeetingActions, HouseholdCancelButton } from "@/components/meeting-actions";
 import DisponibilitesTab from "@/components/disponibilites-tab";
+import PiecesTab from "@/components/pieces-tab";
 import { AccountDeletionRequest } from "@/components/account-deletion-request";
 import { homeTabsFor } from "@/lib/space-tabs";
 import { MobileTabsMenu } from "@/components/mobile-tabs-menu";
@@ -263,6 +264,7 @@ export default function Home() {
       )}
       {activeTab === "rencontres" && <RencontresTab relations={relations} isLoading={relLoading} user={user} onOpenMessage={(relationId) => { setOpenRelationId(relationId); setActiveTab("messages"); }} />}
       {activeTab === "disponibilites" && user?.role === "JUNIOR" && <DisponibilitesTab />}
+      {activeTab === "pieces" && user?.role === "JUNIOR" && <PiecesTab />}
       {activeTab === "messages" && <MessagesTab user={user} openRelationId={openRelationId} />}
       {activeTab === "demandes" && <DemandesTab relations={relations} isLoading={relLoading} user={user} />}
       {activeTab === "profil" && <ProfilTab user={user} />}

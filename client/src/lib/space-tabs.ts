@@ -1,5 +1,5 @@
 import {
-  BookOpen, Calendar, CalendarClock, HelpCircle, LayoutGrid, Mail, MessageCircle, Plus, User,
+  BookOpen, Calendar, CalendarClock, FileCheck, HelpCircle, LayoutGrid, Mail, MessageCircle, Plus, User,
   type LucideIcon,
 } from "lucide-react";
 
@@ -15,6 +15,8 @@ export const HOME_TABS = [
   { id: "dashboard", label: "Tableau de bord", icon: LayoutGrid },
   { id: "rencontres", label: "Mes rencontres", icon: Calendar },
   { id: "disponibilites", label: "Mes disponibilités", icon: CalendarClock },
+  // Junior only: documents asked by FEVES (shared/pieces.ts).
+  { id: "pieces", label: "Mes pièces", icon: FileCheck },
   // Navigates to /mes-ateliers; senior only.
   { id: "ateliers", label: "Mes achats", icon: BookOpen },
   { id: "messages", label: "Messagerie", icon: Mail },
@@ -31,7 +33,9 @@ export function homeTabsFor(role: string | undefined): SpaceTab[] {
       : role === "JUNIOR"
         ? tabs.filter((t) => t.id !== "aide").map((t) => (t.id === "demandes" ? { ...t, label: "Demandes reçues" } : t))
         : tabs.filter((t) => t.id !== "aide" && t.id !== "disponibilites");
-  return list.filter((t) => t.id !== "ateliers" || role === "SENIOR");
+  return list
+    .filter((t) => t.id !== "ateliers" || role === "SENIOR")
+    .filter((t) => t.id !== "pieces" || role === "JUNIOR");
 }
 
 /** Referent ("aidant") space (/espace-referent). */

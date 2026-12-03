@@ -12,11 +12,14 @@ import { REPORT_RETENTION_MONTHS, NPS_RETENTION_MONTHS } from "@shared/retention
  * (pièces comptables : 10 ans). Signalements et NPS : purge automatique
  * (server/lib/retention.ts), durées dans shared/retention.ts.
  * Hébergement : base Neon en us-east-1 (vérifié le 2026-11-30) ; Render et
- * Neon certifiés Data Privacy Framework.
+ * Neon certifiés Data Privacy Framework. Pièces des jeunes : Drive partagé
+ * Google Workspace de FEVES ; Google LLC certifié DPF (« Active », données RH
+ * incluses, échéance 13/09/2027 — vérifié le 2026-12-03 sur
+ * dataprivacyframework.gov/participant/5780). Liste des pièces : shared/pieces.ts.
  */
 export default function PolitiqueConfidentialite() {
   return (
-    <LegalPage title="Politique de confidentialité" lastUpdated="30 novembre 2026">
+    <LegalPage title="Politique de confidentialité" lastUpdated="3 décembre 2026">
       <LegalSection title="Responsable du traitement">
         <p>
           La {ORGANIZATION_LEGAL.fullName} ({ORGANIZATION_NAME}),{" "}
@@ -49,7 +52,10 @@ export default function PolitiqueConfidentialite() {
           </li>
           <li>
             <strong>Pour les jeunes</strong> : lycée, identité et e-mail du
-            professeur qui valide l'inscription et de la personne de confiance.
+            professeur qui valide l'inscription et de la personne de confiance ;
+            pièces justificatives demandées par {ORGANIZATION_NAME} (par exemple
+            pièce d'identité, certificat de scolarité, attestation d'assurance,
+            autorisation parentale pour les mineurs).
           </li>
           <li>
             <strong>Pour les aidants</strong> : lien avec le senior accompagné.
@@ -66,7 +72,10 @@ export default function PolitiqueConfidentialite() {
         </ul>
         <p>
           Les métadonnées des photos (dont la géolocalisation) sont supprimées
-          dès leur envoi.
+          dès leur envoi. Les pièces justificatives ne sont pas conservées par{" "}
+          {PLATFORM_NAME} : elles sont transmises directement à l'espace de
+          stockage sécurisé de {ORGANIZATION_NAME} ; {PLATFORM_NAME} garde
+          seulement la trace du dépôt (type de pièce, date, vérifiée ou non).
         </p>
       </LegalSection>
 
@@ -83,8 +92,9 @@ export default function PolitiqueConfidentialite() {
             <strong>obligation légale</strong> (comptabilité).
           </li>
           <li>
-            Valider les inscriptions, protéger les mineurs et les personnes
-            âgées, traiter les signalements :{" "}
+            Valider les inscriptions, vérifier les pièces justificatives des
+            jeunes, protéger les mineurs et les personnes âgées, traiter les
+            signalements :{" "}
             <strong>intérêt légitime</strong> de {ORGANIZATION_NAME} à garantir
             la sécurité des rencontres, et <strong>obligation légale</strong>{" "}
             pour les contenus illicites.
@@ -123,9 +133,9 @@ export default function PolitiqueConfidentialite() {
           son compte.
         </p>
         <p>
-          Pour chaque jeune mineur, l'autorisation d'un titulaire de l'autorité
-          parentale est recueillie par écrit, sur papier, avec son contrat de
-          travail.
+          Pour chaque jeune mineur, l'autorisation écrite d'un titulaire de
+          l'autorité parentale est recueillie, sur papier avec son contrat de
+          travail ou déposée par le jeune dans son espace.
         </p>
       </LegalSection>
 
@@ -156,6 +166,12 @@ export default function PolitiqueConfidentialite() {
             <strong>Services de notification</strong> de votre navigateur
             (Google, Apple, Mozilla) — ils transmettent les notifications sans
             pouvoir en lire le contenu, qui est chiffré.
+          </li>
+          <li>
+            <strong>Google</strong> (Google Workspace de {ORGANIZATION_NAME}) —
+            stockage des pièces justificatives des jeunes, dans un espace
+            réservé à l'équipe de {ORGANIZATION_NAME}. Google LLC est certifiée
+            au Data Privacy Framework.
           </li>
           <li>
             <strong>Mollie</strong> (Pays-Bas) — paiement en ligne. Vos
@@ -191,6 +207,11 @@ export default function PolitiqueConfidentialite() {
             mois, pour établir les bilans demandés par nos financeurs, puis
             suppression automatique. Seules les statistiques déjà calculées, sans
             nom, sont gardées ensuite.
+          </li>
+          <li>
+            Pièces justificatives des jeunes : tant que le compte existe. À la
+            suppression du compte, l'équipe de {ORGANIZATION_NAME} les efface de
+            son espace de stockage.
           </li>
           <li>Cookie de connexion : 7 jours.</li>
         </ul>

@@ -150,6 +150,11 @@ model User {
   completedInterventions Intervention[] @relation("InterventionCompletedBy")
   interventionCancellations InterventionCancellation[]
 
+  /// Pièces justificatives déposées (jeune) et vérifiées (admin).
+  juniorDocuments         JuniorDocument[] @relation("JuniorDocuments")
+  reviewedJuniorDocuments JuniorDocument[] @relation("JuniorDocumentReviewer")
+  juniorDocumentFolder    JuniorDocumentFolder?
+
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 
@@ -541,4 +546,51 @@ model PasswordResetToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
+}
+
+// Pièces justificatives des jeunes (2026-12-03). Le fichier n'est JAMAIS
+// stocké ici : il part dans le Drive partagé de FEVES et seule sa trace reste
+// en base (type, statut, identifiant Drive). Liste des pièces :
+// shared/pieces.ts. Décision : docs/decisions.md.
+enum JuniorDocumentStatus {
+  RECEIVED
+  VERIFIED
+  REJECTED
+}
+
+/// Un dépôt d'une pièce par un jeune. Un nouveau dépôt du même type ne remplace
+/// rien : l'historique reste, l'interface montre le plus récent.
+model JuniorDocument {
+  id              String               @id @default(cuid())
+  userId          String
+  user            User                 @relation("JuniorDocuments", fields: [userId], references: [id], onDelete: Cascade)
+  /// Identifiant d'une pièce de shared/pieces.ts (ex. "IDENTITE").
+  type            String
+  /// Identifiant du fichier dans Google Drive (jamais renvoyé au jeune).
+  driveFileId     String               @unique
+  mimeType        String
+  byteSize        Int
+  status          JuniorDocumentStatus @default(RECEIVED)
+  reviewedAt      DateTime?
+  reviewedById    String?
+  reviewedBy      User?                @relation("JuniorDocumentReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  rejectionReason String?
+  createdAt       DateTime             @default(now())
+
+  @@index([userId, type, createdAt])
+  @@index([status])
+  @@index([reviewedById])
+}
+
+/// Dossier Drive d'un jeune, créé à son premier dépôt. Survit à la
+/// suppression du compte (userId mis à NULL) : il apparaît alors dans l'onglet
+/// admin « Pièces » comme dossier à effacer du Drive, à la main, par la RH.
+model JuniorDocumentFolder {
+  id            String   @id @default(cuid())
+  userId        String?  @unique
+  user          User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  driveFolderId String   @unique
+  /// Nom donné au dossier dans le Drive, figé à la création.
+  folderName    String
+  createdAt     DateTime @default(now())
 }

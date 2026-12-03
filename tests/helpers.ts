@@ -48,7 +48,7 @@ export async function resetDatabase() {
       "Report", "Favorite", "UserCategory", "AdminRecommendation",
       "Message", "Conversation", "CreditLedger", "InterventionCancellation", "Intervention", "Availability",
       "Relation", "Notification", "NpsResponse", "PasswordResetToken", "PaymentRecord", "PushSubscription",
-      "TeacherComment", "TeacherStudent", "Category", "User",
+      "TeacherComment", "TeacherStudent", "JuniorDocument", "JuniorDocumentFolder", "Category", "User",
       "session"
     RESTART IDENTITY CASCADE
   `);
