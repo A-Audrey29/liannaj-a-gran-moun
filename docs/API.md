@@ -482,6 +482,53 @@ Supprime un message (soft delete — le message reste en base avec `isDeleted: t
 
 ---
 
+## Pièces des jeunes
+
+Fichiers envoyés **directement** dans le Drive partagé de FEVES (jamais gardés
+par Lyannaj). Code : `server/documents-routes.ts`, `server/lib/junior-documents.ts`,
+`server/lib/google-drive.ts`. Liste des pièces : `shared/pieces.ts` (provisoire).
+Décision : `docs/decisions.md` (2026-12-03).
+
+### `GET /api/documents`
+Pièces demandées au jeune connecté et état du dernier dépôt de chacune.
+L'autorisation parentale n'est demandée qu'aux mineurs.
+- **Auth** : Junior
+- **Réponse 200** : `MyPiecesResponse` (`shared/pieces.ts`) —
+  `{ available, items: [{ type, label, hint, latest: { status, uploadedAt, rejectionReason } | null }] }`.
+  `available: false` si Google Drive n'est pas configuré. Aucun identifiant ni
+  lien Drive n'est renvoyé au jeune.
+
+### `POST /api/documents`
+Dépôt d'une pièce (`multipart/form-data`).
+- **Auth** : Junior — limite : 20 dépôts / 15 min par compte (production)
+- **Champs** : `type` (id d'une pièce de `shared/pieces.ts`), `file` (PDF, JPEG ou PNG, 10 Mo max, vérifié sur le contenu)
+- **Logique** : photo ré-encodée en JPEG (métadonnées retirées, 50 Mpx max) ; dossier Drive du jeune créé au premier dépôt (file d'attente par jeune) ; fichier envoyé ; trace `JuniorDocument` en `RECEIVED` ; admins prévenus (notification + e-mail).
+- **Réponse 201** : `MyPiecesResponse` à jour
+- **400** : pièce non demandée, déjà vérifiée (seule la RH peut la redemander), format refusé, image illisible ou trop grande (50 Mpx), fichier trop lourd ou absent
+- **503** : Drive non configuré, ou Google en erreur (rien n'est enregistré, aucune copie gardée)
+
+### `GET /api/admin/documents`
+Onglet admin « Pièces ».
+- **Auth** : Admin
+- **Réponse 200** : `AdminPiecesResponse` — `{ juniors: [{ userId, firstName, lastName, folderUrl, documents: [...] }], foldersToDelete: [{ id, folderName, folderUrl, createdAt }] }`. Documents du plus récent au plus ancien. Pas d'identifiant de fichier Drive.
+
+### `GET /api/admin/documents/count`
+Badge de l'onglet : dernier dépôt de chaque pièce encore `RECEIVED` + dossiers de comptes supprimés à effacer.
+- **Auth** : Admin
+- **Réponse 200** : `{ count: number }`
+
+### `POST /api/admin/documents/:id/review`
+- **Auth** : Admin
+- **Body** : `{ "status": "VERIFIED" }` ou `{ "status": "REJECTED", "reason": "3 à 500 caractères" }` (le jeune lit le motif ; bornes `PIECE_REJECTION_MIN/MAX`)
+- **Réponse 200** : `{ ok: true }` — **404** : pièce inconnue — **409** : le jeune a déposé une version plus récente de cette pièce (seul le dernier dépôt se tranche)
+- **Effet** : `REJECTED` prévient le jeune (notification + e-mail avec le motif, lien `/mon-espace?tab=pieces`).
+
+### `DELETE /api/admin/document-folders/:id`
+La RH a effacé du Drive le dossier d'un compte supprimé : retire la ligne.
+Lyannaj ne supprime rien dans Drive.
+- **Auth** : Admin
+- **Réponse 204** — **404** : dossier inconnu ou encore lié à un compte
+
 ## Signalements
 
 ### `POST /api/reports`

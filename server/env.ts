@@ -85,6 +85,22 @@ const envSchema = z.object({
     .string()
     .regex(/^(test|live)_[A-Za-z0-9]+$/, "MOLLIE_API_KEY doit commencer par test_ ou live_")
     .optional(),
+
+  // Dépôt des pièces des jeunes dans le Drive partagé de FEVES (compte dédié
+  // + application OAuth « interne »). Mise en place : docs/GOOGLE-DRIVE-SETUP.md.
+  // Absentes : le dépôt répond 503 et l'espace du jeune l'indique.
+  GOOGLE_DRIVE_CLIENT_ID: z
+    .string()
+    .regex(/\.apps\.googleusercontent\.com$/, "GOOGLE_DRIVE_CLIENT_ID doit finir par .apps.googleusercontent.com")
+    .optional(),
+  GOOGLE_DRIVE_CLIENT_SECRET: z.string().optional(),
+  GOOGLE_DRIVE_REFRESH_TOKEN: z.string().optional(),
+  // Identifiant du Drive partagé (ou d'un dossier de ce Drive) qui reçoit les
+  // dossiers des jeunes : la fin de son URL drive.google.com/drive/folders/<id>.
+  GOOGLE_DRIVE_ROOT_FOLDER_ID: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]+$/, "GOOGLE_DRIVE_ROOT_FOLDER_ID : seulement l'identifiant, pas l'URL complète")
+    .optional(),
 });
 
 export type Env = z.infer<typeof envSchema>;
@@ -110,6 +126,12 @@ function loadEnv(): Env {
     ...allOrNothing(
       ["VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY", "VAPID_SUBJECT"],
       "Notifications push (VAPID)"
+    )
+  );
+  errors.push(
+    ...allOrNothing(
+      ["GOOGLE_DRIVE_CLIENT_ID", "GOOGLE_DRIVE_CLIENT_SECRET", "GOOGLE_DRIVE_REFRESH_TOKEN", "GOOGLE_DRIVE_ROOT_FOLDER_ID"],
+      "Dépôt des pièces des jeunes (Google Drive)"
     )
   );
 
@@ -140,6 +162,9 @@ function loadEnv(): Env {
       console.warn("[ENV] Mollie non configuré : l'achat de crédits en ligne est désactivé.");
     } else if (env.MOLLIE_API_KEY.startsWith("test_")) {
       console.warn("[ENV] Clé Mollie de TEST en production : aucun paiement réel ne sera encaissé.");
+    }
+    if (!env.GOOGLE_DRIVE_REFRESH_TOKEN) {
+      console.warn("[ENV] Google Drive non configuré : les jeunes ne peuvent pas déposer leurs pièces.");
     }
   }
 

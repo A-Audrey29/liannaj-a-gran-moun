@@ -11,6 +11,7 @@ import { checkAndSendAvailabilityReminders } from "./lib/availability-reminder";
 import { checkAndAutoCompleteMeetings } from "./lib/meeting-auto-complete";
 import { startInactivityScheduler } from "./lib/inactivity";
 import { startRetentionScheduler } from "./lib/retention";
+import { startDriveHealthScheduler } from "./lib/junior-documents";
 
 const RAPPEL_FEEDBACK_INTERVALLE_MS = 6 * 60 * 60 * 1000;
 const RAPPEL_MEETING_CHECK_INTERVALLE_MS = 6 * 60 * 60 * 1000;
@@ -49,6 +50,7 @@ const CLOTURE_AUTO_INTERVALLE_MS = 60 * 60 * 1000;
       checkAndAutoCompleteMeetings();
       startInactivityScheduler();
       startRetentionScheduler();
+      startDriveHealthScheduler();
     },
   );
 })();

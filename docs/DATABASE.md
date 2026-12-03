@@ -311,6 +311,30 @@ feedback. Seule la note brute est stockée ; catégorie et score se calculent
 | `reason` | String? | Réponse libre à « pourquoi cette note ? » (max 1000 côté Zod) |
 | `createdAt` | DateTime | Sert au délai de 90 jours entre deux réponses d'une même personne |
 
+### `JuniorDocument`
+Un dépôt d'une pièce par un jeune (2026-12-03). **Le fichier n'est pas en
+base** : il est dans le Drive partagé de FEVES. Un nouveau dépôt du même type
+s'ajoute (historique), l'interface montre le plus récent.
+
+| Champ | Type | Description |
+|---|---|---|
+| `userId` | String | Jeune (`onDelete: Cascade`) |
+| `type` | String | Id d'une pièce de `shared/pieces.ts` (ex. `IDENTITE`) |
+| `driveFileId` | String (unique) | Fichier dans Google Drive ; jamais renvoyé au jeune ni à l'admin |
+| `mimeType` / `byteSize` | String / Int | Après normalisation (photo → JPEG) |
+| `status` | JuniorDocumentStatus | `RECEIVED` (défaut), `VERIFIED`, `REJECTED` |
+| `reviewedAt` / `reviewedById` | DateTime? / String? | Admin qui a tranché (`SetNull` s'il est supprimé ; indexé) |
+| `rejectionReason` | String? | Motif lu par le jeune (statut `REJECTED`) |
+
+### `JuniorDocumentFolder`
+Dossier Drive d'un jeune, créé à son premier dépôt.
+
+| Champ | Type | Description |
+|---|---|---|
+| `userId` | String? (unique) | Jeune. `NULL` après suppression du compte (`SetNull`) : le dossier est alors « à effacer du Drive » dans l'onglet admin |
+| `driveFolderId` | String (unique) | Dossier dans Google Drive |
+| `folderName` | String | Nom donné au dossier, figé à la création (`NOM Prénom — xxxxxx`) |
+
 ### `Report`
 Signalement d'un utilisateur par un autre.
 

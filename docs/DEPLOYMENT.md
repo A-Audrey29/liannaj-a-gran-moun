@@ -85,6 +85,14 @@ Dans **Environment → Environment Variables** du service Render, ajouter :
 | `VAPID_PUBLIC_KEY` | Clé publique VAPID | Pour les notifications push |
 | `VAPID_PRIVATE_KEY` | Clé privée VAPID | Pour les notifications push |
 | `VAPID_SUBJECT` | `mailto:contact@lyannaj971.fr` | Pour les notifications push |
+| `GOOGLE_DRIVE_CLIENT_ID` | ID client de l'application OAuth interne | Pour le dépôt des pièces des jeunes |
+| `GOOGLE_DRIVE_CLIENT_SECRET` | Code secret de ce client | Pour le dépôt des pièces des jeunes |
+| `GOOGLE_DRIVE_REFRESH_TOKEN` | Jeton de renouvellement du compte `lyannaj@feves971.fr` | Pour le dépôt des pièces des jeunes |
+| `GOOGLE_DRIVE_ROOT_FOLDER_ID` | Identifiant du Drive partagé `12 — DÉPÔTS LYANNAJ` | Pour le dépôt des pièces des jeunes |
+
+> **Dépôt des pièces des jeunes** : les 4 variables `GOOGLE_DRIVE_*` vont
+> ensemble (toutes ou aucune). Mise en place pas à pas, essai réel et
+> renouvellement du jeton : [GOOGLE-DRIVE-SETUP.md](GOOGLE-DRIVE-SETUP.md).
 
 > **Comment générer `SESSION_SECRET`** :
 > ```bash

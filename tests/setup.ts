@@ -31,3 +31,11 @@ delete process.env.VAPID_SUBJECT;
 // de paiement remplacent fetch par un faux Mollie (tests/credits-checkout) :
 // aucun appel reseau, aucun vrai compte.
 process.env.MOLLIE_API_KEY = "test_00000000000000000000000000000000";
+
+// Google Drive factice (pieces des jeunes) : active isDriveConfigured(). Les
+// tests du depot remplacent fetch par un faux Google (tests/depot-pieces) :
+// aucun appel reseau, aucun vrai compte.
+process.env.GOOGLE_DRIVE_CLIENT_ID = "test-client.apps.googleusercontent.com";
+process.env.GOOGLE_DRIVE_CLIENT_SECRET = "secret-de-test";
+process.env.GOOGLE_DRIVE_REFRESH_TOKEN = "jeton-de-test";
+process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID = "racine-test";

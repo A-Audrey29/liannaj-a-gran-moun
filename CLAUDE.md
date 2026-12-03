@@ -46,12 +46,13 @@ docs/              # ARCHITECTURE, API, DATABASE, DEPLOYMENT, SECURITY, decision
 
 Alias TS : `@/*` → `client/src/*`, `@shared/*` → `shared/*`.
 
-## Modèle de données (Prisma — 21 modèles)
+## Modèle de données (Prisma — 23 modèles)
 
 User, ProfilePhoto, Category, UserCategory, Relation, Intervention,
 Availability, AdminRecommendation, PaymentRecord, CreditLedger, Report,
 Notification, NpsResponse, Favorite, Conversation, Message, PushSubscription,
-TeacherStudent, TeacherComment, PasswordResetToken, InterventionCancellation.
+TeacherStudent, TeacherComment, PasswordResetToken, InterventionCancellation,
+JuniorDocument, JuniorDocumentFolder.
 
 Le fichier `replit.md` à la racine décrit une version antérieure (Sprint 9,
 avant Stripe/crédits) — ne pas s'y fier pour l'état actuel, il documente
@@ -175,6 +176,14 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   sur `/confirmer-email` (POST), jamais par un GET. Aidant/prof créés depuis le
   lien de validation = confirmés d'office. Le sénior/jeune reçoit un e-mail à
   l'inscription et à l'ouverture du compte. Détail dans `docs/decisions.md`.
+- **Pièces des jeunes** (2026-12-03) : déposées dans Lyannaj, envoyées
+  directement dans le Drive partagé de FEVES (`server/lib/google-drive.ts`) —
+  **jamais en base ni sur disque**, jamais réaffichées par Lyannaj. Liste
+  provisoire unique : `shared/pieces.ts`. Lyannaj ne lit, ne liste ni ne
+  supprime aucune pièce dans Drive (il lit seulement l'état de ses dossiers) ;
+  la RH vérifie (onglet admin « Pièces ») et
+  efface à la main les dossiers des comptes supprimés. Mise en place Google :
+  `docs/GOOGLE-DRIVE-SETUP.md`. Détail dans `docs/decisions.md`.
 - **Suppression de compte** : jamais automatique. `POST /api/account/deletion-request`
   dépose une demande chez les admins (onglet Signalements) ; un humain supprime.
   La suppression garde les paiements (`buyerName`/`buyerEmail` figés, 10 ans)

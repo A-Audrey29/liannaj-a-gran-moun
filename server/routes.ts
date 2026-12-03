@@ -11,6 +11,8 @@ import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
 import { requireAuth, requireAdmin, mapUserToSession } from "./auth";
 import { checkInactiveAccounts, listInactiveAccounts } from "./lib/inactivity";
+import { registerDocumentRoutes } from "./documents-routes";
+import { prepareDeletedAccountNotice } from "./lib/junior-documents";
 import { pool } from "./db";
 import { storage } from "./storage";
 import { sendEmail } from "./lib/email";
@@ -469,6 +471,12 @@ const messageLimiter = rateLimit({
 
 /** Côté le plus long d'une photo de profil après redimensionnement. */
 const PHOTO_TAILLE_MAX_PX = 800;
+/**
+ * Pixels au plus à décoder (50 Mpx couvre les téléphones en 48 Mpx). Sans
+ * borne, un PNG de quelques Mo d'une seule couleur décrit ~1 Go de pixels au
+ * décodage et fait tomber le serveur (même borne que les pièces des jeunes).
+ */
+const PHOTO_MAX_INPUT_PIXELS = 50_000_000;
 
 /**
  * Valide et normalise une photo reçue.
@@ -494,7 +502,7 @@ async function validateAndProcessImage(
 
   let data: Buffer;
   try {
-    data = await sharp(buffer)
+    data = await sharp(buffer, { limitInputPixels: PHOTO_MAX_INPUT_PIXELS })
       .rotate() // applique l'orientation EXIF avant de la supprimer
       .resize(PHOTO_TAILLE_MAX_PX, PHOTO_TAILLE_MAX_PX, {
         fit: "inside",
@@ -597,7 +605,15 @@ async function deleteUserAccount(user: { id: string; profilePhoto: string | null
     const photoPath = path.join(process.cwd(), user.profilePhoto.replace(/^\//, ""));
     if (fs.existsSync(photoPath)) fs.unlinkSync(photoPath);
   }
+  // Son dossier de pièces reste dans le Drive : les admins seront prévenus de
+  // l'effacer à la main (onglet « Pièces »), une fois la suppression réussie.
+  // Un échec de l'avis ne bloque rien : le dossier apparaît dans l'onglet.
+  const folderNotice = await prepareDeletedAccountNotice(user.id).catch((err) => {
+    console.error("[PIECES] Dossier du compte supprimé non lu:", err);
+    return null;
+  });
   await storage.deleteUser(user.id);
+  await folderNotice?.().catch((err) => console.error("[PIECES] Avis de dossier à effacer non créé:", err));
   // Its open sessions go too (deserializeUser would refuse them anyway).
   await destroyUserSessions(user.id);
 }
@@ -745,6 +761,9 @@ export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+
+  // Pièces justificatives des jeunes (server/documents-routes.ts).
+  registerDocumentRoutes(app);
 
   /**
    * Sonde de santé pour l'hébergeur (Render : Health Check Path).

@@ -132,6 +132,29 @@ Aucun `express.static("uploads")` dans le code. Route `GET /api/photos/:filename
 
 ---
 
+## 5 bis. Pièces justificatives des jeunes (2026-12-03)
+
+| Contrôle | Où |
+|---|---|
+| Fichier jamais écrit en base ni sur disque (multer en mémoire → Google Drive) | `server/documents-routes.ts`, `server/lib/junior-documents.ts` |
+| Format vérifié sur le contenu (PDF, JPEG, PNG) ; photo ré-encodée (métadonnées, GPS, contenu caché retirés) ; 10 Mo max ; 50 Mpx au plus à décoder (« bombe » de décompression) | `normalizeFile` |
+| PDF transmis tels quels : la RH les ouvre dans l'aperçu du Drive, jamais dans un lecteur installé (consigne dans `docs/GOOGLE-DRIVE-SETUP.md`) | — |
+| Dépôt réservé au rôle JUNIOR, pour lui-même ; pièce refusée si non demandée (autorisation parentale : mineurs) | `requireJunior`, `depositPiece` |
+| Limite 20 dépôts / 15 min par compte | `depositLimiter` |
+| Aucun identifiant ni lien Drive renvoyé au jeune ; l'admin reçoit le lien du dossier, jamais l'id d'un fichier | `myPieces`, `adminPieces` |
+| Adresse d'envoi renvoyée par Google vérifiée (reste sur `www.googleapis.com/upload/drive/v3/`) avant d'y envoyer la pièce | `uploadDriveFile` |
+| Compte Google dédié, **Contributeur** d'un seul Drive (pas de corbeille possible avec un jeton volé), application OAuth interne | `docs/GOOGLE-DRIVE-SETUP.md` |
+| Lyannaj ne lit, ne liste, ne télécharge ni ne supprime aucune pièce dans Drive (aucune fonction pour) ; il lit seulement l'état de ses dossiers (existe, à la corbeille) | `server/lib/google-drive.ts` |
+| Photos de profil : même borne de 50 Mpx au décodage (« bombe » de décompression), ajoutée le 2026-12-03 | `validateAndProcessImage` (`routes.ts`) |
+| Secrets Google seulement dans Render (dépôt public) ; erreurs Google journalisées sans jeton | `server/env.ts`, `failure()` |
+
+Risque résiduel : un jeton volé permet de **lire** les pièces du Drive des
+dépôts (Google n'offre pas de droit « dépôt seul »). Atténuation : Drive
+séparé, compte membre de ce seul Drive, jeton uniquement dans Render,
+révocation décrite dans `docs/GOOGLE-DRIVE-SETUP.md`.
+
+---
+
 ## 6. Validation des entrées
 
 ### 6.1 Schémas Zod (`shared/schema.ts`)

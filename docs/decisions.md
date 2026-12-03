@@ -3,6 +3,99 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-12-03 — Pièces des jeunes : dépôt dans Lyannaj, stockage dans le Drive de FEVES
+
+**Contexte.** FEVES demande des pièces aux jeunes (identité, scolarité,
+assurance, autorisation parentale…). La liste n'est pas fixée : une liste
+**provisoire** vit dans `shared/pieces.ts`. Question posée : faut-il un coffre-
+fort numérique ? **Non** : aucun texte ne l'impose (le RGPD demande une
+sécurité adaptée, art. 32, et de ne garder que le nécessaire, art. 5).
+Les bulletins de paie sont hors sujet (gestionnaire de paie de FEVES ;
+L3243-2 C. trav. : la remise électronique est une faculté).
+
+**Décision.**
+- Le jeune dépose dans Lyannaj (onglet « Mes pièces ») ; le serveur envoie le
+  fichier **directement** dans un Drive partagé du Workspace de FEVES
+  (`12 — DÉPÔTS LYANNAJ`), un dossier par jeune créé au premier dépôt
+  (`NOM Prénom — 6 derniers caractères de l'id`). Le fichier ne fait que
+  traverser le serveur, en mémoire : **jamais en base, jamais sur disque**.
+  Lyannaj garde la trace (`JuniorDocument` : type, statut, id Drive) et
+  l'id du dossier (`JuniorDocumentFolder`).
+- Photos ré-encodées en JPEG (métadonnées et GPS retirés, 2400 px max,
+  50 Mpx au plus à décoder contre les « bombes » de décompression) ; PDF
+  transmis tels quels ; format vérifié sur le contenu ; 10 Mo max.
+- Un seul dossier par jeune : file d'attente **en mémoire** par jeune, pas un
+  verrou Postgres. Un verrou de base garderait une connexion du pool pendant
+  l'appel à Google : une classe qui dépose en même temps bloquerait l'app.
+  Une seule instance Render ; la contrainte unique sur `userId` reste le
+  filet si un jour il y en a plusieurs (dossier en trop journalisé).
+- Seul le **dernier dépôt** d'une pièce compte : le badge l'ignore une fois
+  remplacée, et l'admin ne peut plus la trancher (409).
+- Une pièce **vérifiée** ne peut pas être remplacée par le jeune (400) ; la
+  RH la redemande avec « À redéposer » (ex. carte expirée). Le jeune est alors
+  prévenu (notification + e-mail, avec le motif).
+- Dossier effacé, déplacé ou mis à la corbeille dans le Drive (erreur de
+  manipulation) : vérifié avant chaque dépôt, recréé, et la RH est prévenue.
+  Sans cela, le jeune ne pouvait plus jamais déposer. Lyannaj lit donc
+  l'**état** de ses dossiers (existe, à la corbeille), jamais leur contenu.
+- Pannes : alerte immédiate si un dépôt échoue sur un jeton révoqué (sans
+  attendre la vérification du jour), une seule alerte par panne, et un avis
+  « rétabli » quand le dépôt refonctionne.
+- Relecture du 2026-12-03 (6 relecteurs) : la même « bombe » de
+  décompression existait sur les **photos de profil** (en production) ;
+  corrigée dans cette branche avec la même borne de 50 Mpx.
+- La RH (compte admin) est prévenue à chaque dépôt (notification + e-mail),
+  ouvre le dossier Drive depuis l'onglet admin « Pièces », puis marque la
+  pièce **vérifiée** ou **à redéposer** (motif obligatoire, lu par le jeune).
+  Lyannaj n'affiche jamais une pièce.
+- **Aucune suppression automatique** (durée de conservation non fixée par
+  FEVES) : à la suppression d'un compte, le dossier survit (`userId` → NULL),
+  les admins sont prévenus, la RH l'efface du Drive puis clique « C'est
+  fait ».
+- Accès Google : compte dédié `lyannaj@feves971.fr`, **Contributeur** de ce
+  seul Drive, application OAuth **interne**, jeton de renouvellement dans
+  Render, appels HTTP directs (pas de SDK, comme Mollie/Brevo). Vérification
+  quotidienne de l'accès (garde aussi le jeton actif) ; une alerte admin par
+  panne. Mise en place : `docs/GOOGLE-DRIVE-SETUP.md`.
+
+**Vérifié dans la documentation Google (2026-12-03).** Application interne :
+pas de vérification Google, pas d'expiration à 7 jours. Le jeton tombe s'il
+est révoqué, inutilisé 6 mois, ou si l'admin restreint le service. La durée
+de session « Google Cloud » ne vise que les applications Google Cloud.
+Envoi « avec reprise » (resumable) car l'envoi en une requête est limité à
+5 Mo. Google LLC certifié Data Privacy Framework (données RH incluses).
+
+**Alternatives écartées.**
+- *Coffre-fort numérique* : pas d'obligation, coût mensuel, un outil de plus.
+- *Fichiers en base comme les photos* : copie de pièces d'identité de mineurs
+  dans la base de l'app ; si l'app fuit, les pièces fuient. Le Drive de FEVES
+  est déjà l'espace RH.
+- *Compte de service Google* : exige de débloquer la création de clés
+  privées dans l'organisation, et risque d'être refusé par un Drive limité
+  aux comptes feves971.fr. Le compte dédié n'impose aucune de ces exceptions.
+- *Champ `drive.file` (accès aux seuls fichiers créés par l'app)* : ne permet
+  pas d'écrire dans un dossier de Drive partagé non créé par l'app sans
+  passer par le sélecteur Google Picker (script Google dans la page, CSP à
+  ouvrir). Remplacé par le champ `drive` complet, borné par l'appartenance du
+  compte à ce seul Drive.
+- *Rôle « Gestionnaire de contenu »* : permettrait de mettre à la corbeille
+  un fichier orphelin, mais aussi d'effacer les pièces avec un jeton volé.
+  Contributeur : un échec en base après l'envoi laisse un fichier en trop
+  dans le dossier du jeune (journalisé), sans risque.
+
+**Limites assumées.**
+- Pas de verrou entre instances pour la vérification quotidienne (lecture
+  seule ; une seule instance Render). L'état « déjà prévenu » est en mémoire :
+  un redémarrage pendant une panne renvoie une alerte.
+- Liste admin sans pagination (tout l'historique) : suffisant au volume
+  actuel, à paginer si les promotions s'accumulent.
+- Un e-mail par dépôt et par admin : à revoir (récapitulatif quotidien) si
+  le volume gêne la RH.
+- PDF non ré-encodés : la RH les ouvre dans l'aperçu du Drive, sans les
+  télécharger.
+- Liste des pièces et durée de conservation **à fixer par FEVES** ; la
+  politique de confidentialité dit aujourd'hui « tant que le compte existe ».
+
 ## 2026-12-01 — Points moyens et mineurs de l'audit des parcours
 
 **Contexte.** Suite de l'entrée ci-dessous : ce qui ne bloquait pas la mise en
