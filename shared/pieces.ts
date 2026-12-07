@@ -107,3 +107,18 @@ export interface AdminPiecesResponse {
   /** Dossiers Drive dont le compte a été supprimé : la RH les efface à la main. */
   foldersToDelete: { id: string; folderName: string; folderUrl: string; createdAt: string }[];
 }
+
+/**
+ * Lien « Ouvrir le dossier » pour un admin. Quand plusieurs comptes Google
+ * sont connectés dans le navigateur, Drive ouvre le premier, souvent un
+ * compte perso qui n'a pas accès. Si l'admin se connecte à Lyannaj avec son
+ * adresse de l'association, `authuser` fait ouvrir Drive avec ce compte-là.
+ * Sinon on ne devine pas : lien inchangé.
+ */
+export function driveLinkForAdmin(folderUrl: string, adminEmail: string | null | undefined, googleDomain: string): string {
+  const email = adminEmail?.trim().toLowerCase();
+  if (!email || !email.endsWith(`@${googleDomain.toLowerCase()}`)) return folderUrl;
+  const url = new URL(folderUrl);
+  url.searchParams.set("authuser", email);
+  return url.toString();
+}

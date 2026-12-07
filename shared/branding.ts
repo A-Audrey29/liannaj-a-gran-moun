@@ -25,6 +25,9 @@ export const PLATFORM_FULL_NAME = `${PLATFORM_NAME} - ${PLATFORM_TAGLINE}`;
 /** Association porteuse du projet. Attribution uniquement. */
 export const ORGANIZATION_NAME = "FEVES";
 
+/** Domaine Google Workspace de l'association (Drive des pièces des jeunes). */
+export const ORGANIZATION_GOOGLE_DOMAIN = "feves971.fr";
+
 /**
  * Identité légale de l'association, affichée dans les pages légales.
  * Source : avis de situation SIRENE (Insee) du 21/10/2026.
