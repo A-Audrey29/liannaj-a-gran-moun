@@ -111,18 +111,9 @@ export default function AdminPiecesTab() {
     <div className="space-y-6" data-testid="tab-content-pieces">
       <div>
         <h2 className="text-xl font-bold">Pièces des jeunes</h2>
-        <ol className="text-sm text-muted-foreground mt-2 space-y-1 list-decimal pl-5">
-          <li>Cliquez sur le nom d'un jeune pour voir ses pièces.</li>
-          <li>Cliquez « Ouvrir le dossier » : ses fichiers s'ouvrent dans le Drive de {ORGANIZATION_NAME}. Regardez la pièce.</li>
-          <li>Revenez ici et cliquez « Vérifiée », ou « À redéposer » en expliquant au jeune ce qui ne va pas.</li>
-        </ol>
         <p className="text-sm text-muted-foreground mt-2">
-          Une pièce déjà vérifiée peut être redemandée plus tard (par exemple une carte d'identité expirée).
-        </p>
-        <p className="text-sm text-muted-foreground mt-2">
-          <strong>Google affiche « Impossible d'accéder à l'élément » ?</strong> Vous êtes connecté à Google avec un autre
-          compte. Sur cette page Google, cliquez sur l'adresse ou la photo affichée, puis choisissez votre adresse
-          se terminant par @{ORGANIZATION_GOOGLE_DOMAIN}. Vous n'en avez pas : demandez au pôle informatique de {ORGANIZATION_NAME}.
+          Les pièces sont uniquement dans le Drive de {ORGANIZATION_NAME}. Cliquez sur le nom d'un jeune, puis « Ouvrir le
+          dossier ». Si besoin, changez de compte Google pour vous connecter avec votre compte @{ORGANIZATION_GOOGLE_DOMAIN}.
         </p>
       </div>
 
