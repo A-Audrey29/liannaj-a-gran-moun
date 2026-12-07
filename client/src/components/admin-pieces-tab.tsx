@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { CheckCircle2, ExternalLink, FolderX, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ExternalLink, FolderX, Loader2, TriangleAlert } from "lucide-react";
 import { apiRequest, apiErrorMessage, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
@@ -26,8 +27,15 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { PIECE_REJECTION_MAX, PIECE_REJECTION_MIN, PIECE_STATUS_LABELS, type AdminPiecesResponse } from "@shared/pieces";
-import { ORGANIZATION_NAME } from "@shared/branding";
+import {
+  PIECE_REJECTION_MAX,
+  PIECE_REJECTION_MIN,
+  PIECE_STATUS_LABELS,
+  driveLinkForAdmin,
+  type AdminPiecesResponse,
+} from "@shared/pieces";
+import { ORGANIZATION_GOOGLE_DOMAIN, ORGANIZATION_NAME } from "@shared/branding";
+import { useAuth } from "@/hooks/use-auth";
 import { PIECE_STATUS_CLASSES, fmtPieceDate } from "@/lib/pieces-ui";
 
 export const ADMIN_PIECES_KEY = "/api/admin/documents";
@@ -47,8 +55,19 @@ function refresh() {
  */
 export default function AdminPiecesTab() {
   const { toast } = useToast();
+  const { user } = useAuth();
+  const driveLink = (url: string) => driveLinkForAdmin(url, user?.email, ORGANIZATION_GOOGLE_DOMAIN);
   const [rejecting, setRejecting] = useState<{ doc: Doc; name: string } | null>(null);
   const [reason, setReason] = useState("");
+  // Fiches dépliées (toutes repliées au départ : on voit seulement les noms).
+  const [openJuniors, setOpenJuniors] = useState<Set<string>>(new Set());
+  const toggleJunior = (id: string, open: boolean) =>
+    setOpenJuniors((prev) => {
+      const next = new Set(prev);
+      if (open) next.add(id);
+      else next.delete(id);
+      return next;
+    });
 
   const { data, isLoading, isError } = useQuery<AdminPiecesResponse>({
     queryKey: [ADMIN_PIECES_KEY],
@@ -92,10 +111,18 @@ export default function AdminPiecesTab() {
     <div className="space-y-6" data-testid="tab-content-pieces">
       <div>
         <h2 className="text-xl font-bold">Pièces des jeunes</h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          Pour chaque pièce reçue : « Ouvrir le dossier » montre les fichiers dans le Drive de {ORGANIZATION_NAME}. Regardez la pièce,
-          puis cliquez « Vérifiée », ou « À redéposer » en expliquant au jeune ce qui ne va pas. Une pièce déjà vérifiée
-          peut être redemandée plus tard (par exemple une carte d'identité expirée).
+        <ol className="text-sm text-muted-foreground mt-2 space-y-1 list-decimal pl-5">
+          <li>Cliquez sur le nom d'un jeune pour voir ses pièces.</li>
+          <li>Cliquez « Ouvrir le dossier » : ses fichiers s'ouvrent dans le Drive de {ORGANIZATION_NAME}. Regardez la pièce.</li>
+          <li>Revenez ici et cliquez « Vérifiée », ou « À redéposer » en expliquant au jeune ce qui ne va pas.</li>
+        </ol>
+        <p className="text-sm text-muted-foreground mt-2">
+          Une pièce déjà vérifiée peut être redemandée plus tard (par exemple une carte d'identité expirée).
+        </p>
+        <p className="text-sm text-muted-foreground mt-2">
+          <strong>Google affiche « Impossible d'accéder à l'élément » ?</strong> Vous êtes connecté à Google avec un autre
+          compte. Sur cette page Google, cliquez sur l'adresse ou la photo affichée, puis choisissez votre adresse
+          se terminant par @{ORGANIZATION_GOOGLE_DOMAIN}. Vous n'en avez pas : demandez au pôle informatique de {ORGANIZATION_NAME}.
         </p>
       </div>
 
@@ -118,7 +145,7 @@ export default function AdminPiecesTab() {
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button asChild variant="outline" className="min-h-[44px]">
-                    <a href={f.folderUrl} target="_blank" rel="noopener noreferrer">
+                    <a href={driveLink(f.folderUrl)} target="_blank" rel="noopener noreferrer">
                       <ExternalLink className="w-4 h-4 mr-2" aria-hidden="true" />
                       Ouvrir le dossier
                     </a>
@@ -163,67 +190,90 @@ export default function AdminPiecesTab() {
             const latestIds = new Set(
               j.documents.filter((d, i) => j.documents.findIndex((o) => o.type === d.type) === i).map((d) => d.id)
             );
+            const toVerify = j.documents.filter((d) => d.status === "RECEIVED").length;
+            const isOpen = openJuniors.has(j.userId);
             return (
               <Card key={j.userId} data-testid={`card-pieces-${j.userId}`}>
-                <CardContent className="p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="font-semibold">{name}</p>
-                    {j.folderUrl && (
-                      <Button asChild variant="outline" className="min-h-[44px]">
-                        <a href={j.folderUrl} target="_blank" rel="noopener noreferrer" data-testid={`link-folder-${j.userId}`}>
-                          <ExternalLink className="w-4 h-4 mr-2" aria-hidden="true" />
-                          Ouvrir le dossier
-                        </a>
-                      </Button>
-                    )}
-                  </div>
-                  <ul className="divide-y">
-                    {j.documents.map((d) => (
-                      <li key={d.id} className="py-3 flex flex-wrap items-center justify-between gap-3" data-testid={`row-piece-${d.id}`}>
-                        <div className="min-w-0 space-y-1">
-                          <p className="font-medium">{d.label}</p>
-                          <p className="text-xs text-muted-foreground">
-                            Déposée le {fmtPieceDate(d.uploadedAt)}
-                            {d.reviewedAt && d.reviewedByName && ` · traitée le ${fmtPieceDate(d.reviewedAt)} par ${d.reviewedByName}`}
-                          </p>
-                          <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${PIECE_STATUS_CLASSES[d.status]}`}>
-                            {PIECE_STATUS_LABELS[d.status]}
-                          </span>
-                          {d.status === "REJECTED" && d.rejectionReason && (
-                            <p className="text-sm text-muted-foreground">Motif : {d.rejectionReason}</p>
+                <Collapsible open={isOpen} onOpenChange={(open) => toggleJunior(j.userId, open)}>
+                  <CardContent className="p-4">
+                    <CollapsibleTrigger asChild>
+                      <button
+                        type="button"
+                        className="w-full min-h-[44px] flex items-center justify-between gap-3 text-left"
+                        data-testid={`toggle-pieces-${j.userId}`}
+                      >
+                        <span className="font-semibold break-words">{name}</span>
+                        <span className="flex items-center gap-2 shrink-0">
+                          {toVerify > 0 && (
+                            <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${PIECE_STATUS_CLASSES.RECEIVED}`}>
+                              {toVerify} à vérifier
+                            </span>
                           )}
-                        </div>
-                        {d.status !== "REJECTED" && latestIds.has(d.id) && (
-                          <div className="flex flex-wrap gap-2">
-                            {d.status === "RECEIVED" && (
-                              <Button
-                                className="min-h-[44px]"
-                                disabled={review.isPending}
-                                onClick={() => review.mutate({ id: d.id, body: { status: "VERIFIED" } })}
-                                aria-label={`Vérifiée : ${d.label} de ${name}`}
-                                data-testid={`button-verify-${d.id}`}
-                              >
-                                <CheckCircle2 className="w-4 h-4 mr-2" aria-hidden="true" />
-                                Vérifiée
-                              </Button>
+                          <ChevronDown
+                            className={`w-5 h-5 transition-transform ${isOpen ? "rotate-180" : ""}`}
+                            aria-hidden="true"
+                          />
+                        </span>
+                      </button>
+                    </CollapsibleTrigger>
+                    <CollapsibleContent className="space-y-3 pt-3">
+                      {j.folderUrl && (
+                        <Button asChild variant="outline" className="min-h-[44px]">
+                          <a href={driveLink(j.folderUrl)} target="_blank" rel="noopener noreferrer" data-testid={`link-folder-${j.userId}`}>
+                            <ExternalLink className="w-4 h-4 mr-2" aria-hidden="true" />
+                            Ouvrir le dossier
+                          </a>
+                        </Button>
+                      )}
+                      <ul className="divide-y">
+                        {j.documents.map((d) => (
+                          <li key={d.id} className="py-3 flex flex-wrap items-center justify-between gap-3" data-testid={`row-piece-${d.id}`}>
+                            <div className="min-w-0 space-y-1">
+                              <p className="font-medium">{d.label}</p>
+                              <p className="text-xs text-muted-foreground">
+                                Déposée le {fmtPieceDate(d.uploadedAt)}
+                                {d.reviewedAt && d.reviewedByName && ` · traitée le ${fmtPieceDate(d.reviewedAt)} par ${d.reviewedByName}`}
+                              </p>
+                              <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-medium ${PIECE_STATUS_CLASSES[d.status]}`}>
+                                {PIECE_STATUS_LABELS[d.status]}
+                              </span>
+                              {d.status === "REJECTED" && d.rejectionReason && (
+                                <p className="text-sm text-muted-foreground">Motif : {d.rejectionReason}</p>
+                              )}
+                            </div>
+                            {d.status !== "REJECTED" && latestIds.has(d.id) && (
+                              <div className="flex flex-wrap gap-2">
+                                {d.status === "RECEIVED" && (
+                                  <Button
+                                    className="min-h-[44px]"
+                                    disabled={review.isPending}
+                                    onClick={() => review.mutate({ id: d.id, body: { status: "VERIFIED" } })}
+                                    aria-label={`Vérifiée : ${d.label} de ${name}`}
+                                    data-testid={`button-verify-${d.id}`}
+                                  >
+                                    <CheckCircle2 className="w-4 h-4 mr-2" aria-hidden="true" />
+                                    Vérifiée
+                                  </Button>
+                                )}
+                                <Button
+                                  variant="outline"
+                                  className="min-h-[44px]"
+                                  disabled={review.isPending}
+                                  onClick={() => setRejecting({ doc: d, name })}
+                                  aria-label={`À redéposer : ${d.label} de ${name}`}
+                                  data-testid={`button-reject-${d.id}`}
+                                >
+                                  <TriangleAlert className="w-4 h-4 mr-2" aria-hidden="true" />
+                                  À redéposer
+                                </Button>
+                              </div>
                             )}
-                            <Button
-                              variant="outline"
-                              className="min-h-[44px]"
-                              disabled={review.isPending}
-                              onClick={() => setRejecting({ doc: d, name })}
-                              aria-label={`À redéposer : ${d.label} de ${name}`}
-                              data-testid={`button-reject-${d.id}`}
-                            >
-                              <TriangleAlert className="w-4 h-4 mr-2" aria-hidden="true" />
-                              À redéposer
-                            </Button>
-                          </div>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </CardContent>
+                          </li>
+                        ))}
+                      </ul>
+                    </CollapsibleContent>
+                  </CardContent>
+                </Collapsible>
               </Card>
             );
           })}
