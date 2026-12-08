@@ -93,7 +93,9 @@ function WithdrawalDialog({ purchase, onClose }: { purchase: WithdrawablePurchas
       }
       toast({
         title: "Rétractation enregistrée",
-        description: `Un accusé de réception a été envoyé à ${email}. Remboursement prévu : ${euros(data.refundEuros)} €.`,
+        description: data.receiptSent
+          ? `Un accusé de réception a été envoyé à ${email}. Remboursement prévu : ${euros(data.refundEuros)} €.`
+          : `L'équipe vous enverra l'accusé de réception à ${email}. Remboursement prévu : ${euros(data.refundEuros)} €.`,
       });
       onClose();
     },

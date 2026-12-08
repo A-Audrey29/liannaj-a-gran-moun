@@ -4155,8 +4155,11 @@ export async function registerRoutes(
       const { payment, computation } = result;
       const sentAt = payment.withdrawnAt!;
       const name = `${parsed.data.firstName} ${parsed.data.lastName}`;
+      // The receipt is a legal duty (D221-5): never tell the buyer it was sent
+      // when it was not, and have an admin send it by hand.
+      let receiptSent = false;
       try {
-        await sendEmail({
+        receiptSent = (await sendEmail({
           to: parsed.data.email,
           subject: `Accusé de réception de votre rétractation — ${PLATFORM_NAME}`,
           htmlContent: getWithdrawalReceiptEmailHtml({
@@ -4168,7 +4171,7 @@ export async function registerRoutes(
             creditsRemoved: computation.creditsRemoved,
             refundEuros: computation.refundEuros,
           }),
-        });
+        })) !== null;
       } catch (emailErr) {
         // The withdrawal is recorded either way; the admins are told below.
         console.error("[CREDITS_WITHDRAW] Échec envoi accusé de réception:", emailErr);
@@ -4185,7 +4188,8 @@ export async function registerRoutes(
             name,
             `se rétracte de l'achat « ${payment.label} » du ${fmtDayLongMonthYear(payment.date)}. ` +
               `À rembourser sous 14 jours sur le prestataire de paiement : ${refundLabel} €. ` +
-              `Crédits retirés : ${computation.creditsRemoved}.`,
+              `Crédits retirés : ${computation.creditsRemoved}.` +
+              (receiptSent ? "" : ` L'accusé de réception n'a pas pu être envoyé : l'envoyer à la main à ${parsed.data.email}.`),
             adminUrl,
           ),
         }).catch((err) => console.error("[CREDITS_WITHDRAW] Error sending to admin:", err));
@@ -4195,6 +4199,7 @@ export async function registerRoutes(
         creditsRemoved: computation.creditsRemoved,
         refundEuros: computation.refundEuros,
         sentAt: sentAt.toISOString(),
+        receiptSent,
       };
       res.json(response);
     } catch (err) {
