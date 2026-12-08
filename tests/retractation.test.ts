@@ -117,6 +117,49 @@ describe("POST /api/credits/purchases/:id/withdraw", () => {
     expect(res.body).toMatchObject({ creditsRemoved: 1, refundEuros: 85 });
   });
 
+  it("says the receipt was not sent when the e-mail fails, and asks an admin to send it", async () => {
+    const senior = await createUser("SENIOR");
+    await createUser("ADMIN");
+    const payment = await buyOnline(senior.id);
+    const agent = await loginAs(senior);
+    // Brevo configured but refusing the key (the case seen with a revoked key).
+    vi.stubEnv("BREVO_API_KEY", "cle-refusee");
+    const bodies: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => {
+      bodies.push(init.body);
+      const receipt = JSON.parse(init.body).subject.startsWith("Accusé");
+      return new Response(JSON.stringify(receipt ? { message: "Key not found" } : {}), { status: receipt ? 401 : 200 });
+    }));
+    try {
+      const res = await agent.post(`/api/credits/purchases/${payment.id}/withdraw`).send(DECLARATION);
+      expect(res.status).toBe(200);
+      expect(res.body.receiptSent).toBe(false);
+      await vi.waitFor(() => expect(bodies.some((b) => b.includes("Rétractation à rembourser"))).toBe(true));
+      const adminMail = bodies.find((b) => b.includes("Rétractation à rembourser"))!;
+      expect(adminMail).toContain("pas pu être envoyé");
+      expect(adminMail).toContain(DECLARATION.email);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("says the receipt was sent when Brevo accepts it", async () => {
+    const senior = await createUser("SENIOR");
+    const payment = await buyOnline(senior.id);
+    const agent = await loginAs(senior);
+    vi.stubEnv("BREVO_API_KEY", "cle-valide");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ messageId: "x" }), { status: 201 })));
+    try {
+      const res = await agent.post(`/api/credits/purchases/${payment.id}/withdraw`).send(DECLARATION);
+      expect(res.status).toBe(200);
+      expect(res.body.receiptSent).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("works only once, even with two clicks at the same time", async () => {
     const senior = await createUser("SENIOR");
     const payment = await buyOnline(senior.id);

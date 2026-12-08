@@ -51,7 +51,7 @@ describe("chaque modele echappe ce qu'il insere", () => {
     ["relation acceptee", () => templates.getRelationAcceptedEmailHtml(PIEGE, PIEGE, PIEGE)],
     ["intervention proposee", () => templates.getInterventionProposedEmailHtml(PIEGE, PIEGE, PIEGE, PIEGE)],
     ["intervention confirmee", () => templates.getInterventionConfirmedEmailHtml(PIEGE, PIEGE, PIEGE)],
-    ["solde negatif", () => templates.getNegativeCreditBalanceEmailHtml(PIEGE, PIEGE, -1)],
+    ["solde negatif", () => templates.getNegativeCreditBalanceEmailHtml(PIEGE, PIEGE, -1, PIEGE)],
     ["achat confirme", () => templates.getCreditPurchaseConfirmedEmailHtml(PIEGE, PIEGE, 5, { deadlineLabel: PIEGE, withdrawUrl: PIEGE, earlyStartRequested: true })],
     ["accuse de reception retractation", () =>
       templates.getWithdrawalReceiptEmailHtml({

@@ -265,7 +265,8 @@ export function getMeetingNoticeEmailHtml(
 export function getNegativeCreditBalanceEmailHtml(
   userName: string,
   seniorName: string,
-  balance: number
+  balance: number,
+  buyUrl: string
 ): string {
   const body = `
     <p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">Bonjour ${escapeHtml(userName)},</p>
@@ -277,7 +278,16 @@ export function getNegativeCreditBalanceEmailHtml(
       Un rattrapage est n&eacute;cessaire pour continuer &agrave; organiser de nouvelles
       rencontres. Aucun nouvel atelier ne pourra &ecirc;tre demand&eacute; tant que
       le solde n'est pas r&eacute;gularis&eacute;.
-    </p>`;
+    </p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 28px;">
+      <tr>
+        <td align="center" style="border-radius:6px;background:linear-gradient(135deg,#e91e8c,#7c3aed);">
+          <a href="${escapeHtml(buyUrl)}" target="_blank" style="display:inline-block;padding:14px 36px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;border-radius:6px;">
+            Acheter des ateliers
+          </a>
+        </td>
+      </tr>
+    </table>`;
   return emailWrapper(`Solde de crédits négatif - ${PLATFORM_NAME}`, body);
 }
 

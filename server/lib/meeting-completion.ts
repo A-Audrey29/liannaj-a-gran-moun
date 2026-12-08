@@ -64,7 +64,8 @@ export async function closeMeeting(
           htmlContent: getNegativeCreditBalanceEmailHtml(
             `${recipient.firstName} ${recipient.lastName}`,
             `${senior.firstName} ${senior.lastName}`,
-            balanceAfter
+            balanceAfter,
+            `${getBaseUrl()}/forfaits`
           ),
         }).catch(console.error);
       }

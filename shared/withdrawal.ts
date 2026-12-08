@@ -118,4 +118,6 @@ export interface WithdrawalResponse {
   creditsRemoved: number;
   refundEuros: number;
   sentAt: string;
+  /** false when the receipt e-mail could not be sent: an admin sends it. */
+  receiptSent: boolean;
 }
