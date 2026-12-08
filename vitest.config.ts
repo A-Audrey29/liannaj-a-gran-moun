@@ -16,6 +16,13 @@ export default defineConfig({
     // Les appels reseau (bcrypt, Postgres) sont lents au premier passage.
     testTimeout: 30_000,
     hookTimeout: 60_000,
+    // npm run test:coverage : part du code serveur executee par les tests.
+    coverage: {
+      provider: "v8",
+      include: ["server/**", "shared/**"],
+      reporter: ["text-summary", "html"],
+      reportsDirectory: "coverage",
+    },
   },
   resolve: {
     alias: {

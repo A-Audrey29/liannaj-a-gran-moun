@@ -3,6 +3,38 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-12-08 — E-mail pour toute action qui attend quelqu'un, et tests navigateur
+
+**Contexte.** Audit des notifications : 10 actions qui attendent une réponse
+ou une présence ne prévenaient que dans l'application (cloche). Un senior ou
+un jeune qui se connecte peu ne les voyait jamais : demande de relation au
+jeune, 1re rencontre à organiser (admins), atelier demandé par l'aidant ou
+l'admin (le jeune doit confirmer, le senior doit être là), annulation d'une
+rencontre (quelqu'un pouvait se déplacer pour rien), relation fermée, compte
+réactivé (la personne ne peut pas lire la cloche tant qu'elle est bloquée).
+
+**Décision.** Ces actions envoient aussi un e-mail, par les helpers existants
+(`notifyMeetingUsers` avec son paramètre `email`, `notifyAdmins` avec
+`{ about }`, `sendAccountActivated`). Avant la 1re rencontre, l'e-mail au
+jeune ne donne que l'initiale du nom du senior (décision du 2026-12-01).
+`tests/emails-notifications.test.ts` tient la table action → destinataires ;
+ces 10 tests échouent sur l'ancien code.
+
+**Écarté.** E-mail pour chaque message du chat : trop de courrier, le push
+suffit. Refus de relation, avance par l'admin, rencontre « non tenue » :
+informatifs, la cloche suffit.
+
+**Tests navigateur.** Playwright ajouté (`e2e/`, `npm run test:e2e`) : pages
+publiques, connexion des 5 rôles, cloisonnement, messagerie, sur ordinateur
+et mobile. Base dédiée `lyannaj_e2e_test` vidée à chaque lancement
+(garde-fou : locale et suffixe `_test`), et `DOTENV_CONFIG_PATH` pointé sur un
+fichier inexistant pour que le `.env` (base Neon) ne soit jamais lu.
+
+**Correctifs liés.** Feedback enregistré par une écriture conditionnelle
+(`recordFeedback`) : un double-clic ne note plus deux fois. Note entière
+obligatoire. 404 au lieu de 500 sur message ou signalement inexistant.
+Recommandation admin : senior et jeune vérifiés.
+
 ## 2026-12-03 — Pièces des jeunes : dépôt dans Lyannaj, stockage dans le Drive de FEVES
 
 **Contexte.** FEVES demande des pièces aux jeunes (identité, scolarité,
