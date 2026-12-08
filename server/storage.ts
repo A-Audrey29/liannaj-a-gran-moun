@@ -246,6 +246,7 @@ export interface IStorage {
     seniorId: string
   ): Promise<{ intervention: Intervention } | { conflict: true } | { locked: true } | { noCredits: true }>;
   updateIntervention(id: string, data: Prisma.InterventionUpdateInput): Promise<Intervention>;
+  recordFeedback(id: string, side: "senior" | "junior", rating: number, comment: string | null): Promise<Intervention | null>;
   /**
    * CONFIRMED -> COMPLETED_PENDING_FEEDBACK and the credit debit, atomically,
    * recording who closed it (`triggeredById` null = automatic closure).
@@ -411,7 +412,7 @@ export interface IStorage {
   createReport(data: { reporterId: string; targetId?: string; relationId?: string; reason: string; message: string }): Promise<Report>;
   getReports(): Promise<(Report & { reporter: User | null; target: User | null })[]>;
   getOpenReportCount(): Promise<number>;
-  updateReportStatus(id: string, status: string, handledNote: string): Promise<Report>;
+  updateReportStatus(id: string, status: string, handledNote: string): Promise<Report | null>;
   findOpenReportByReason(reporterId: string, reason: string): Promise<Report | null>;
   /**
    * Files a report unless the same person already has an open one for that
@@ -820,6 +821,36 @@ class DatabaseStorage implements IStorage {
 
   async updateIntervention(id: string, data: Prisma.InterventionUpdateInput): Promise<Intervention> {
     return prisma.intervention.update({ where: { id }, data });
+  }
+
+  /**
+   * Records one side's feedback, once. The "not rated yet" check is in the
+   * UPDATE itself: two clicks at once cannot both pass it (the second one
+   * matched no row and gets null). The meeting moves to COMPLETED in a second
+   * conditional UPDATE, once both ratings are in, whoever rated last.
+   */
+  async recordFeedback(
+    id: string,
+    side: "senior" | "junior",
+    rating: number,
+    comment: string | null
+  ): Promise<Intervention | null> {
+    return prisma.$transaction(async (tx) => {
+      const data = side === "senior"
+        ? { seniorRating: rating, seniorComment: comment }
+        : { juniorRating: rating, juniorComment: comment };
+      const notRatedYet = side === "senior" ? { seniorRating: null } : { juniorRating: null };
+      const { count } = await tx.intervention.updateMany({
+        where: { id, status: "COMPLETED_PENDING_FEEDBACK", ...notRatedYet },
+        data,
+      });
+      if (count === 0) return null;
+      await tx.intervention.updateMany({
+        where: { id, status: "COMPLETED_PENDING_FEEDBACK", seniorRating: { not: null }, juniorRating: { not: null } },
+        data: { status: "COMPLETED" },
+      });
+      return tx.intervention.findUnique({ where: { id } });
+    });
   }
 
   async getPendingFeedbackInterventions(userId: string): Promise<(Intervention & { relation: Relation })[]> {
@@ -1849,11 +1880,12 @@ class DatabaseStorage implements IStorage {
     return prisma.report.count({ where: { status: "OPEN" } });
   }
 
-  async updateReportStatus(id: string, status: string, handledNote: string): Promise<Report> {
-    return prisma.report.update({
+  async updateReportStatus(id: string, status: string, handledNote: string): Promise<Report | null> {
+    const { count } = await prisma.report.updateMany({
       where: { id },
       data: { status, handledNote, handledAt: new Date() },
     });
+    return count ? prisma.report.findUnique({ where: { id } }) : null;
   }
 
   async getNpsIneligibility(user: NpsRespondent): Promise<NpsIneligibleReason | null> {

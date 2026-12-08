@@ -361,7 +361,7 @@ export const declineInterventionSchema = z.object({
 });
 
 export const feedbackSchema = z.object({
-  rating: z.number().min(1).max(5),
+  rating: z.number().int("La note doit être un nombre entier").min(1).max(5),
   comment: z.string().max(1000).optional(),
 });
 
@@ -557,6 +557,12 @@ export const verifyEmailSchema = z.object({
 export const resetPasswordSchema = z.object({
   token: z.string().min(1, "Lien invalide").max(200, "Lien invalide"),
   password: z.string().min(6, "Le mot de passe doit faire au moins 6 caractères").max(200),
+});
+
+export const createRecommendationSchema = z.object({
+  seniorId: z.string().min(1),
+  juniorId: z.string().min(1),
+  note: z.string().trim().max(500).optional(),
 });
 
 export const createAdminSchema = z.object({
