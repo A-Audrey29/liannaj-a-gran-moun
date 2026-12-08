@@ -35,7 +35,7 @@ import {
 } from "./lib/email-templates";
 import { cancelInterventionSchema, declineInterventionSchema } from "../shared/schema";
 import { canHouseholdCancel, canJuniorDecline, HOUSEHOLD_CANCEL_DEADLINE_HOURS } from "../shared/meeting-check";
-import { accountDeletionRequestSchema, insertUserSchema, createRelationSchema, insertInterventionSchema, feedbackSchema, createPaymentSchema, checkoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, verifyEmailSchema, createAdminSchema, insertReportSchema, createAvailabilitySchema, createRecurringAvailabilitiesSchema, extendAvailabilitiesSchema, createDateExceptionSchema, updateUserCategoriesSchema, meetingHistoryQuerySchema, npsSchema, npsQuerySchema, creditsQuerySchema, creditAdjustmentSchema, checkoutStatusQuerySchema, validateRegistrationSchema, refuseRegistrationSchema, withdrawalRequestSchema, COMPLETED_STATUSES } from "../shared/schema";
+import { accountDeletionRequestSchema, insertUserSchema, createRelationSchema, insertInterventionSchema, feedbackSchema, createPaymentSchema, checkoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, verifyEmailSchema, createAdminSchema, insertReportSchema, createAvailabilitySchema, createRecurringAvailabilitiesSchema, extendAvailabilitiesSchema, createDateExceptionSchema, updateUserCategoriesSchema, meetingHistoryQuerySchema, npsSchema, npsQuerySchema, creditsQuerySchema, creditAdjustmentSchema, checkoutStatusQuerySchema, validateRegistrationSchema, refuseRegistrationSchema, withdrawalRequestSchema, createRecommendationSchema, COMPLETED_STATUSES } from "../shared/schema";
 import { creditOwnerId, creditAdjustmentReason } from "../shared/credits";
 import type { AdminCreditLedgerEntry, CreditBalanceResponse, CreditHistoryEntry, CreditPurchaser, CheckoutStatusResponse } from "../shared/credits";
 import type { MeetingHistoryEntry, MeetingHistoryResponse, MeetingHistorySummary, Role } from "../shared/schema";
@@ -1382,7 +1382,7 @@ export async function registerRoutes(
   /** In-app notification, plus an e-mail when `email` is given (never blocks the response). */
   async function notifyMeetingUsers(
     users: User[],
-    notice: { type: "SYSTEM" | "INTERVENTION_CONFIRMED"; title: string; message: string; link: string },
+    notice: { type: "SYSTEM" | "INTERVENTION_CONFIRMED" | "INTERVENTION_PROPOSED" | "RELATION_REQUEST"; title: string; message: string; link: string },
     email?: { subject: string; paragraphs: string[]; button: string },
   ) {
     for (const u of users) {
@@ -1409,9 +1409,21 @@ export async function registerRoutes(
     }
   }
 
-  async function notifyAdmins(title: string, message: string, link: string) {
+  async function notifyAdmins(
+    title: string,
+    message: string,
+    link: string,
+    email?: { about: string },
+  ) {
     for (const admin of await storage.getAdmins()) {
       await storage.createNotification({ user: { connect: { id: admin.id } }, type: "SYSTEM", title, message, link });
+      if (email) {
+        sendEmail({
+          to: admin.email,
+          subject: `${PLATFORM_NAME} - ${title}`,
+          htmlContent: getNewAdminNotificationEmailHtml(admin.firstName, email.about, message, `${getPublicBaseUrl()}${link}`),
+        }).catch(console.error);
+      }
     }
   }
 
@@ -1793,13 +1805,24 @@ export async function registerRoutes(
 
       const relation = await storage.createRelation(user.id, juniorId);
 
-      await storage.createNotification({
-        user: { connect: { id: juniorId } },
-        type: "RELATION_REQUEST",
-        title: "Nouvelle demande de relation",
-        message: `${counterpartName(user)} souhaite démarrer une relation avec vous.`,
-        link: `/relations/${relation.id}`,
-      });
+      // The junior has to answer: in-app and by e-mail.
+      await notifyMeetingUsers(
+        [junior],
+        {
+          type: "RELATION_REQUEST",
+          title: "Nouvelle demande de relation",
+          message: `${counterpartName(user)} souhaite démarrer une relation avec vous.`,
+          link: `/relations/${relation.id}`,
+        },
+        {
+          subject: "Nouvelle demande de relation",
+          paragraphs: [
+            `${counterpartName(user)} souhaite démarrer une relation avec vous.`,
+            "Ouvrez la demande pour l'accepter ou la refuser.",
+          ],
+          button: "Voir la demande",
+        },
+      );
 
       res.status(201).json(relation);
     } catch (err) {
@@ -1842,6 +1865,16 @@ export async function registerRoutes(
           htmlContent: getRelationAcceptedEmailHtml(seniorName, juniorName, `${getPublicBaseUrl()}/relations/${relation.id}`),
         }).catch(console.error);
       }
+
+      // FEVES organises the first meeting: the admins have work to do.
+      const juniorFullName = `${req.user!.firstName} ${req.user!.lastName}`;
+      const seniorFullName = senior ? `${senior.firstName} ${senior.lastName}` : "un sénior";
+      await notifyAdmins(
+        "Première rencontre à organiser",
+        `${juniorFullName} a accepté la demande de ${seniorFullName}. La première rencontre est à organiser.`,
+        "/admin",
+        { about: `${seniorFullName} et ${juniorFullName}` },
+      );
 
       res.json(updated);
     } catch (err) {
@@ -1909,17 +1942,17 @@ export async function registerRoutes(
       const toNotify = req.user!.role === "ADMIN" && userId !== relation.seniorId && userId !== relation.juniorId
         ? [relation.seniorId, relation.juniorId]
         : [relation.seniorId === userId ? relation.juniorId : relation.seniorId];
-      for (const id of toNotify) {
-        await storage.createNotification({
-          user: { connect: { id } },
-          type: "SYSTEM",
-          title: "Relation fermée",
-          message: req.user!.role === "ADMIN"
-            ? `L'équipe ${PLATFORM_NAME} a mis fin à la relation.${cancelledLine}`
-            : `${name} a mis fin à la relation.${cancelledLine}`,
-          link: `/relations/${relation.id}`,
-        });
-      }
+      const closedText = req.user!.role === "ADMIN"
+        ? `L'équipe ${PLATFORM_NAME} a mis fin à la relation.${cancelledLine}`
+        : `${name} a mis fin à la relation.${cancelledLine}`;
+      const closedRecipients = (await Promise.all(toNotify.map((id) => storage.getUser(id)))).filter(
+        (u): u is User => !!u
+      );
+      await notifyMeetingUsers(
+        closedRecipients,
+        { type: "SYSTEM", title: "Relation fermée", message: closedText, link: `/relations/${relation.id}` },
+        { subject: "Relation fermée", paragraphs: [closedText], button: "Voir les détails" },
+      );
       if (n > 0) {
         sendSSEEvent(relation.juniorId, "invalidate", { queryKey: ["/api/relations"] });
         sendSSEEvent(relation.seniorId, "invalidate", { queryKey: ["/api/relations"] });
@@ -2012,6 +2045,24 @@ export async function registerRoutes(
           htmlContent: getInterventionProposedEmailHtml(juniorName, dateStr, locationStr, `${getPublicBaseUrl()}/relations/${relation.id}`),
         }).catch(console.error);
       }
+
+      // The senior (and aidants) must be there: told unless they asked themselves.
+      const requestedWhen = `${fmtDayNumeric(new Date(parsed.data.scheduledDate))} à ${fmtTime(new Date(parsed.data.scheduledDate))}`;
+      const requestedBy = user.role === "ADMIN" ? `L'équipe ${PLATFORM_NAME}` : `${user.firstName} ${user.lastName}`;
+      await notifyMeetingUsers(
+        await householdOf(relation.seniorId, user.id),
+        {
+          type: "INTERVENTION_PROPOSED",
+          title: "Atelier demandé",
+          message: `${requestedBy} a demandé un atelier le ${requestedWhen}. Le jeune doit le confirmer.`,
+          link: `/relations/${relation.id}`,
+        },
+        {
+          subject: `Atelier demandé pour le ${fmtDayNumeric(new Date(parsed.data.scheduledDate))}`,
+          paragraphs: [`${requestedBy} a demandé un atelier le ${requestedWhen}.`, "Vous recevrez un message quand le jeune l'aura confirmé."],
+          button: "Voir les détails",
+        },
+      );
 
       res.status(201).json(intervention);
     } catch (err) {
@@ -2214,12 +2265,21 @@ export async function registerRoutes(
       const junior = await storage.getUser(intervention.relation.juniorId);
       const recipients = [...(junior ? [junior] : []), ...(await householdOf(seniorId, user.id))];
       const when = `${fmtDayNumeric(intervention.scheduledDate)} à ${fmtTime(intervention.scheduledDate)}`;
-      await notifyMeetingUsers(recipients, {
-        type: "SYSTEM",
-        title: "Rencontre annulée",
-        message: `La rencontre du ${when} a été annulée${isAdmin ? " par l'équipe FEVES" : ` par ${user.firstName} ${user.lastName}`}.`,
-        link: `/relations/${intervention.relationId}`,
-      });
+      const cancelledText = `La rencontre du ${when} a été annulée${isAdmin ? " par l'équipe FEVES" : ` par ${user.firstName} ${user.lastName}`}.`;
+      await notifyMeetingUsers(
+        recipients,
+        {
+          type: "SYSTEM",
+          title: "Rencontre annulée",
+          message: cancelledText,
+          link: `/relations/${intervention.relationId}`,
+        },
+        {
+          subject: `Rencontre du ${fmtDayNumeric(intervention.scheduledDate)} annulée`,
+          paragraphs: [cancelledText, "Il n'y a pas lieu de vous déplacer."],
+          button: "Voir les détails",
+        },
+      );
 
       res.json(updated);
     } catch (err) {
@@ -2522,24 +2582,16 @@ export async function registerRoutes(
         });
       }
 
-      const updateData: any = {};
-      if (isSenior) {
-        updateData.seniorRating = parsed.data.rating;
-        updateData.seniorComment = parsed.data.comment || null;
-      } else {
-        updateData.juniorRating = parsed.data.rating;
-        updateData.juniorComment = parsed.data.comment || null;
+      // Atomic: a double click (or two tabs) cannot record two ratings.
+      const updated = await storage.recordFeedback(
+        intervention.id,
+        isSenior ? "senior" : "junior",
+        parsed.data.rating,
+        parsed.data.comment || null
+      );
+      if (!updated) {
+        return res.status(400).json({ message: "Vous avez déjà donné votre feedback" });
       }
-
-      const currentIntervention = await storage.getIntervention(intervention.id);
-      const seniorDone = isSenior ? true : currentIntervention!.seniorRating !== null;
-      const juniorDone = isJunior ? true : currentIntervention!.juniorRating !== null;
-
-      if (seniorDone && juniorDone) {
-        updateData.status = "COMPLETED";
-      }
-
-      const updated = await storage.updateIntervention(intervention.id, updateData);
 
       const otherId = isSenior ? intervention.relation.juniorId : intervention.relation.seniorId;
       await storage.createNotification({
@@ -2722,9 +2774,14 @@ export async function registerRoutes(
 
   app.post("/api/admin/recommendations", requireAdmin, async (req, res) => {
     try {
-      const { seniorId, juniorId, note } = req.body;
-      if (!seniorId || !juniorId) {
-        return res.status(400).json({ message: "seniorId et juniorId requis" });
+      const parsed = createRecommendationSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: "seniorId et juniorId requis", errors: parsed.error.flatten().fieldErrors });
+      }
+      const { seniorId, juniorId, note } = parsed.data;
+      const [senior, junior] = await Promise.all([storage.getUser(seniorId), storage.getUser(juniorId)]);
+      if (senior?.role !== "SENIOR" || junior?.role !== "JUNIOR") {
+        return res.status(400).json({ message: "Il faut un senior et un jeune" });
       }
       const recommendation = await storage.createAdminRecommendation(seniorId, juniorId, note);
       res.status(201).json(recommendation);
@@ -2852,6 +2909,7 @@ export async function registerRoutes(
         message: `L'équipe ${PLATFORM_NAME} a réactivé votre compte.`,
         link: null,
       });
+      sendAccountActivated(updated);
       res.json(sanitizeUser(updated));
     } catch (err) {
       console.error("[ADMIN_REACTIVATE] Error:", err);
@@ -3275,8 +3333,10 @@ export async function registerRoutes(
 
   app.delete("/api/admin/messages/:messageId", requireAdmin, async (req, res) => {
     try {
-      const message = await storage.deleteMessage(getParam(req, "messageId"));
       const { prisma } = await import("./prisma");
+      const existing = await prisma.message.findUnique({ where: { id: getParam(req, "messageId") }, select: { id: true } });
+      if (!existing) return res.status(404).json({ message: "Message introuvable" });
+      const message = await storage.deleteMessage(existing.id);
       const conv = await prisma.conversation.findUnique({
         where: { id: message.conversationId },
         include: { relation: true },
@@ -3367,6 +3427,7 @@ export async function registerRoutes(
     }
     try {
       const report = await storage.updateReportStatus(getParam(req, "id"), "HANDLED", handledNote.trim());
+      if (!report) return res.status(404).json({ message: "Signalement introuvable" });
       res.json(report);
     } catch (err) {
       console.error("[ADMIN_REPORT_HANDLE] Error:", err);
@@ -3760,6 +3821,34 @@ export async function registerRoutes(
         message: `${senderName} demande un atelier le ${fmtDayNumeric(new Date(parsed.data.scheduledDate))} à ${fmtTime(new Date(parsed.data.scheduledDate))}.`,
         link: null,
       });
+      // Same e-mail as when the senior asks: the junior has to confirm.
+      const dateStr = `${fmtDayNumeric(scheduledDate)} à ${fmtTime(scheduledDate)}`;
+      if (relation.junior.email) {
+        sendEmail({
+          to: relation.junior.email,
+          subject: `${PLATFORM_NAME} - Atelier demandé pour le ${dateStr}`,
+          htmlContent: getInterventionProposedEmailHtml(
+            `${relation.junior.firstName} ${relation.junior.lastName}`,
+            dateStr,
+            parsed.data.location || "Non précisé",
+            `${getPublicBaseUrl()}/relations/${relation.id}`,
+          ),
+        }).catch(console.error);
+      }
+      await notifyMeetingUsers(
+        await householdOf(relation.seniorId, referentUser.id),
+        {
+          type: "INTERVENTION_PROPOSED",
+          title: "Atelier demandé",
+          message: `${referentUser.firstName} ${referentUser.lastName} a demandé un atelier le ${dateStr}. Le jeune doit le confirmer.`,
+          link: `/relations/${relation.id}`,
+        },
+        {
+          subject: `Atelier demandé pour le ${fmtDayNumeric(scheduledDate)}`,
+          paragraphs: [`${referentUser.firstName} ${referentUser.lastName} a demandé un atelier le ${dateStr}.`],
+          button: "Voir les détails",
+        },
+      );
       sendSSEEvent(relation.juniorId, "invalidate", { queryKey: ["/api/relations"] });
 
       res.status(201).json(intervention);

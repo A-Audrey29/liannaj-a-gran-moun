@@ -23,7 +23,9 @@ non-négociables, garde-fous). Ce fichier ne répète que ce qui est spécifique
   messagerie temps réel
 - **Fichiers**: multer (upload) + sharp (resize WebP) — photos stockées en
   base (`ProfilePhoto`), pas sur le filesystem Render (éphémère)
-- **Tests**: Vitest + Supertest, base Postgres locale dédiée
+- **Tests**: Vitest + Supertest, base Postgres locale dédiée (`lyannaj_test`) ;
+  Playwright (Chromium, ordinateur + mobile) dans `e2e/`, base `lyannaj_e2e_test`
+  recréée à chaque lancement, port 5055, aucun `.env` lu
 - **Build**: esbuild (bundle serveur) + Vite (client) — script custom
   `script/build.ts`
 - **Déploiement**: Render (`build`/`start` dans package.json). Origine
@@ -67,6 +69,8 @@ npm start          # lance dist/index.js (prod)
 npm run check      # tsc --noEmit — doit rester à 0 erreur
 npm test           # vitest run
 npm run test:watch
+npm run test:coverage  # couverture serveur (rapport dans coverage/)
+npm run test:e2e   # navigateur (Playwright) — prépare sa propre base locale
 npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec données
 ```
 
@@ -184,6 +188,13 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   la RH vérifie (onglet admin « Pièces ») et
   efface à la main les dossiers des comptes supprimés. Mise en place Google :
   `docs/GOOGLE-DRIVE-SETUP.md`. Détail dans `docs/decisions.md`.
+- **E-mails de notification** (2026-12-08) : toute action qui attend une
+  réponse ou une présence de quelqu'un (demande de relation, atelier demandé,
+  1re rencontre à organiser, annulation, relation fermée, compte réactivé…)
+  lui arrive **aussi par e-mail**, pas seulement en notification in-app — via
+  `notifyMeetingUsers(..., email)` ou `notifyAdmins(..., { about })`. Table
+  action → destinataires : `tests/emails-notifications.test.ts`. Les messages
+  du chat restent en push seulement.
 - **Suppression de compte** : jamais automatique. `POST /api/account/deletion-request`
   dépose une demande chez les admins (onglet Signalements) ; un humain supprime.
   La suppression garde les paiements (`buyerName`/`buyerEmail` figés, 10 ans)
