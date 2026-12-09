@@ -9,6 +9,7 @@ export interface AuthUser {
   role: string;
   status: string;
   birthDate: string | null;
+  birthPlace: string | null;
   phone: string | null;
   address: string | null;
   city: string | null;

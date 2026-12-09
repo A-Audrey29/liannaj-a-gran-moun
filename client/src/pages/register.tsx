@@ -2,8 +2,9 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { insertUserBaseSchema, requireValidatorContact, requireTermsAccepted, juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR, juniorOldEnough, JUNIOR_AGE_ERROR, BIRTH_YEAR_MIN, type InsertUser, type Category } from "@shared/schema";
+import { insertUserBaseSchema, requireValidatorContact, requireTermsAccepted, juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR, juniorHasBirthPlace, JUNIOR_BIRTHPLACE_ERROR, juniorOldEnough, JUNIOR_AGE_ERROR, BIRTH_YEAR_MIN, type InsertUser, type Category } from "@shared/schema";
 import { PLATFORM_NAME } from "@shared/branding";
+import { ContactButton } from "@/components/contact-button";
 import { apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { z } from "zod";
@@ -29,7 +30,7 @@ const registerSchema = insertUserBaseSchema.extend({
 }).refine(
   (data) => data.password === data.confirmPassword,
   { message: "Les mots de passe ne correspondent pas", path: ["confirmPassword"] }
-).superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(juniorOldEnough, JUNIOR_AGE_ERROR);
+).superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(juniorHasBirthPlace, JUNIOR_BIRTHPLACE_ERROR).refine(juniorOldEnough, JUNIOR_AGE_ERROR);
 
 // Human names of the fields, to say WHERE the problem is in the summary.
 const FIELD_LABELS: Record<string, string> = {
@@ -39,6 +40,7 @@ const FIELD_LABELS: Record<string, string> = {
   password: "Mot de passe",
   confirmPassword: "Confirmation du mot de passe",
   birthDate: "Date de naissance",
+  birthPlace: "Lieu de naissance",
   phone: "Téléphone",
   address: "Adresse",
   city: "Ville",
@@ -78,6 +80,7 @@ export default function Register() {
       lastName: "",
       role: "SENIOR",
       birthDate: "",
+      birthPlace: "",
       phone: "",
       address: "",
       city: "",
@@ -190,7 +193,8 @@ export default function Register() {
     .map(([name, err]) => ({ name, label: FIELD_LABELS[name], message: String(err!.message) }));
 
   return (
-    <div className="min-h-[70dvh] bg-background flex items-start justify-center py-8 px-4">
+    <div className="min-h-[70dvh] bg-background flex items-start justify-center pt-8 pb-24 px-4">
+      <ContactButton />
       <Card className="w-full max-w-2xl">
         <CardHeader className="text-center">
           <CardTitle as="h1" className="text-2xl" data-testid="text-register-title">
@@ -399,6 +403,21 @@ export default function Register() {
                     )}
                   />
                 </div>
+                {role === "JUNIOR" && (
+                  <FormField
+                    control={form.control}
+                    name="birthPlace"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Lieu de naissance</FormLabel>
+                        <FormControl>
+                          <Input placeholder="Commune (et pays si hors de France)" autoComplete="off" {...field} data-testid="input-birthPlace" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
               </div>
 
               <div className="space-y-4">

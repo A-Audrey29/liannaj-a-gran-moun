@@ -12,7 +12,7 @@ import sharp from "sharp";
 import { requireAuth, requireAdmin, mapUserToSession } from "./auth";
 import { checkInactiveAccounts, listInactiveAccounts } from "./lib/inactivity";
 import { registerDocumentRoutes } from "./documents-routes";
-import { prepareDeletedAccountNotice } from "./lib/junior-documents";
+import { prepareDeletedAccountNotice, notifyJuniorPiecesToDeposit, JUNIOR_PIECES_LINK } from "./lib/junior-documents";
 import { pool } from "./db";
 import { storage } from "./storage";
 import { sendEmail } from "./lib/email";
@@ -155,6 +155,7 @@ function sanitizeUserPublic(user: any) {
     availabilityTemplate,
     availabilityReminderSentAt,
     phone,
+    birthPlace,
     address,
     postalCode,
     trustedPersonName,
@@ -1360,13 +1361,22 @@ export async function registerRoutes(
     }
   }
 
-  /** "Your account is open" to the senior / junior once their registration is validated. */
-  function sendAccountActivated(user: { email: string; firstName: string }) {
+  /**
+   * "Your account is open" to the senior / junior once their registration is
+   * validated. A junior is sent on to the documents FEVES needs (e-mail button
+   * + in-app notification if nothing was deposited yet).
+   */
+  function sendAccountActivated(user: { id: string; email: string; firstName: string; role: string }) {
+    const base = getPublicBaseUrl();
+    const isJunior = user.role === "JUNIOR";
     sendEmail({
       to: user.email,
       subject: `${PLATFORM_NAME} - Votre compte est ouvert`,
-      htmlContent: getAccountActivatedEmailHtml(user.firstName, `${getPublicBaseUrl()}/login`),
+      htmlContent: getAccountActivatedEmailHtml(user.firstName, `${base}/login`, isJunior ? `${base}${JUNIOR_PIECES_LINK}` : undefined),
     }).catch((err) => console.error("[ACCOUNT_ACTIVATED] E-mail not sent:", err));
+    if (isJunior) {
+      notifyJuniorPiecesToDeposit(user.id).catch((err) => console.error("[PIECES] Rappel au jeune non créé:", err));
+    }
   }
 
   /**

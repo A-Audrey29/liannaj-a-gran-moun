@@ -615,18 +615,29 @@ export function getEmailConfirmationHtml(
   return emailWrapper(`Confirmez votre adresse e-mail - ${PLATFORM_NAME}`, body);
 }
 
-/** To the senior / junior: the aidant, the teacher or FEVES validated the registration. */
-export function getAccountActivatedEmailHtml(userName: string, loginUrl: string): string {
+/**
+ * To the senior / junior: the aidant, the teacher or FEVES validated the
+ * registration. A junior also gets the next step: the documents FEVES needs
+ * for the contract (`piecesUrl`), with the button leading straight there.
+ */
+export function getAccountActivatedEmailHtml(userName: string, loginUrl: string, piecesUrl?: string): string {
+  const nextStep = piecesUrl
+    ? `
+    <p style="margin:0 0 24px;color:#1f1f1f;font-size:15px;line-height:1.6;">
+      <strong>Prochaine &eacute;tape&nbsp;:</strong> d&eacute;posez les pi&egrave;ces dont l'association ${escapeHtml(ORGANIZATION_NAME)} a besoin pour votre contrat (pi&egrave;ce d'identit&eacute;, carte Vitale, et pour les mineurs l'autorisation parentale). Une photo nette avec votre t&eacute;l&eacute;phone suffit.
+    </p>`
+    : "";
+  const button = piecesUrl ? { url: piecesUrl, label: "D&eacute;poser mes pi&egrave;ces" } : { url: loginUrl, label: "Me connecter" };
   const body = `
     <p style="margin:0 0 18px;color:#1f1f1f;font-size:15px;line-height:1.6;">Bonjour ${escapeHtml(userName)},</p>
     <p style="margin:0 0 24px;color:#1f1f1f;font-size:15px;line-height:1.6;">
       Bonne nouvelle&nbsp;: votre inscription sur ${PLATFORM_NAME} a &eacute;t&eacute; valid&eacute;e. Votre compte est ouvert, vous pouvez vous connecter avec l'adresse e-mail et le mot de passe choisis &agrave; l'inscription.
-    </p>
+    </p>${nextStep}
     <table role="presentation" cellpadding="0" cellspacing="0" style="margin:0 auto 8px;">
       <tr>
         <td align="center" style="border-radius:6px;background:linear-gradient(135deg,#e91e8c,#7c3aed);">
-          <a href="${escapeHtml(loginUrl)}" target="_blank" style="display:inline-block;padding:14px 32px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;border-radius:6px;">
-            Me connecter
+          <a href="${escapeHtml(button.url)}" target="_blank" style="display:inline-block;padding:14px 32px;color:#ffffff;font-size:15px;font-weight:700;text-decoration:none;border-radius:6px;">
+            ${button.label}
           </a>
         </td>
       </tr>

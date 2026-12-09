@@ -1,11 +1,13 @@
 import { useRef, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "wouter";
-import { CheckCircle2, Clock, FileUp, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
-import { queryClient } from "@/lib/queryClient";
+import { CheckCircle2, Clock, Download, FileUp, Loader2, ShieldCheck, TriangleAlert } from "lucide-react";
+import { apiErrorMessage, apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ContactButton } from "@/components/contact-button";
 import {
   PIECE_ACCEPT,
   PIECE_MAX_BYTES,
@@ -43,12 +45,14 @@ export default function PiecesTab() {
   }
 
   return (
-    <div className="space-y-5" data-testid="tab-content-pieces">
+    <div className="space-y-5 pb-24" data-testid="tab-content-pieces">
+      <ContactButton />
       <div>
         <h2 className="text-xl font-bold">Mes pièces</h2>
         <p className="text-sm text-muted-foreground mt-1">
           L'équipe {ORGANIZATION_NAME} a besoin de ces documents pour valider votre participation. Envoyez une photo bien
-          nette ou un PDF ({PIECE_MAX_BYTES / 1024 / 1024} Mo maximum).
+          nette ou un PDF ({PIECE_MAX_BYTES / 1024 / 1024} Mo maximum). Une pièce vous manque ? Cochez « Je n'ai
+          pas cette pièce » quand c'est proposé, sinon écrivez-nous avec le bouton « Nous contacter ».
         </p>
       </div>
 
@@ -107,6 +111,18 @@ function PieceCard({ item, canUpload }: { item: MyPiecesResponse["items"][number
     },
   });
 
+  const waiver = useMutation({
+    mutationFn: async (waived: boolean) => {
+      const res = await apiRequest("PUT", `/api/documents/waivers/${item.type}`, { waived });
+      return res.json() as Promise<MyPiecesResponse>;
+    },
+    onSuccess: (fresh) => {
+      setError(null);
+      queryClient.setQueryData([MY_PIECES_KEY], fresh);
+    },
+    onError: (e: Error) => setError(apiErrorMessage(e, "L'enregistrement n'a pas abouti. Réessayez.")),
+  });
+
   function onFile(file: File | undefined) {
     if (!file) return;
     if (file.size > PIECE_MAX_BYTES) {
@@ -119,6 +135,9 @@ function PieceCard({ item, canUpload }: { item: MyPiecesResponse["items"][number
   const latest = item.latest;
   const StatusIcon = latest ? STATUS_ICONS[latest.status] : null;
   const buttonLabel = !latest ? "Déposer" : "Déposer à nouveau";
+  const waived = !!item.waivedAt;
+  // « Je n'ai pas » : pièce facultative, et rien de déposé qui attende ou soit vérifié.
+  const canWaive = item.optional && (!latest || latest.status === "REJECTED");
 
   return (
     <Card data-testid={`card-piece-${item.type}`}>
@@ -138,10 +157,23 @@ function PieceCard({ item, canUpload }: { item: MyPiecesResponse["items"][number
             </span>
           ) : (
             <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-medium" data-testid={`status-piece-${item.type}`}>
-              À déposer
+              {waived ? "Vous ne l'avez pas" : "À déposer"}
             </span>
           )}
         </div>
+
+        {item.templateUrl && latest?.status !== "VERIFIED" && (
+          <a
+            href={item.templateUrl}
+            target="_blank"
+            rel="noopener"
+            className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-primary underline"
+            data-testid={`link-template-${item.type}`}
+          >
+            <Download className="w-4 h-4" aria-hidden="true" />
+            Télécharger le modèle à imprimer
+          </a>
+        )}
 
         {latest && (
           <p className="text-xs text-muted-foreground">Envoyée le {fmtPieceDate(latest.uploadedAt)}</p>
@@ -183,6 +215,18 @@ function PieceCard({ item, canUpload }: { item: MyPiecesResponse["items"][number
               {upload.isPending ? "Envoi en cours…" : buttonLabel}
             </Button>
           </div>
+        )}
+
+        {canWaive && (
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm" data-testid={`label-waive-${item.type}`}>
+            <Checkbox
+              checked={waived}
+              disabled={waiver.isPending}
+              onCheckedChange={(v) => waiver.mutate(v === true)}
+              data-testid={`checkbox-waive-${item.type}`}
+            />
+            Je n'ai pas cette pièce
+          </label>
         )}
 
         {error && (

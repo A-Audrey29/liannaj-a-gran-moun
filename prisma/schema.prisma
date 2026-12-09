@@ -65,6 +65,9 @@ model User {
   status              UserStatus @default(PENDING_VALIDATION)
 
   birthDate           DateTime?
+  /// Commune (et pays si hors de France) de naissance : demandée aux jeunes,
+  /// obligatoire dans la déclaration d'embauche (C. trav. R1221-1).
+  birthPlace          String?
   phone               String?
   address             String?
   city                String?
@@ -154,6 +157,7 @@ model User {
   juniorDocuments         JuniorDocument[] @relation("JuniorDocuments")
   reviewedJuniorDocuments JuniorDocument[] @relation("JuniorDocumentReviewer")
   juniorDocumentFolder    JuniorDocumentFolder?
+  juniorPieceWaivers      JuniorPieceWaiver[]
 
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -593,4 +597,18 @@ model JuniorDocumentFolder {
   /// Nom donné au dossier dans le Drive, figé à la création.
   folderName    String
   createdAt     DateTime @default(now())
+}
+
+/// « Je n'ai pas cette pièce » : déclaré par le jeune pour une pièce
+/// facultative (shared/pieces.ts, optional), pour que la RH n'attende pas un
+/// document qui ne viendra pas. Effacé si le jeune dépose finalement la pièce.
+model JuniorPieceWaiver {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Identifiant d'une pièce de shared/pieces.ts (ex. "CARTE_VITALE").
+  type      String
+  createdAt DateTime @default(now())
+
+  @@unique([userId, type])
 }

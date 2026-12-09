@@ -24,7 +24,7 @@ afterAll(async () => {
 
 async function profAvecEleve() {
   const prof = await createUser("TEACHER");
-  const eleve = await createUser("JUNIOR", { bio: "Bio initiale" });
+  const eleve = await createUser("JUNIOR", { bio: "Bio initiale", birthPlace: "Les Abymes" });
   await prisma.teacherStudent.create({ data: { teacherId: prof.id, studentId: eleve.id } });
   return { prof, eleve };
 }
@@ -42,6 +42,7 @@ describe("GET /api/teacher/students et /:id — fiche eleve", () => {
     expect(res.body[0].password).toBeUndefined();
     expect(res.body[0].phone).toBeUndefined();
     expect(res.body[0].address).toBeUndefined();
+    expect(res.body[0].birthPlace).toBeUndefined();
     expect(res.body[0].linkedAt).toBeDefined();
   });
 

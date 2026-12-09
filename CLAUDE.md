@@ -48,13 +48,13 @@ docs/              # ARCHITECTURE, API, DATABASE, DEPLOYMENT, SECURITY, decision
 
 Alias TS : `@/*` → `client/src/*`, `@shared/*` → `shared/*`.
 
-## Modèle de données (Prisma — 23 modèles)
+## Modèle de données (Prisma — 24 modèles)
 
 User, ProfilePhoto, Category, UserCategory, Relation, Intervention,
 Availability, AdminRecommendation, PaymentRecord, CreditLedger, Report,
 Notification, NpsResponse, Favorite, Conversation, Message, PushSubscription,
 TeacherStudent, TeacherComment, PasswordResetToken, InterventionCancellation,
-JuniorDocument, JuniorDocumentFolder.
+JuniorDocument, JuniorDocumentFolder, JuniorPieceWaiver.
 
 Le fichier `replit.md` à la racine décrit une version antérieure (Sprint 9,
 avant Stripe/crédits) — ne pas s'y fier pour l'état actuel, il documente
@@ -195,6 +195,15 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   `notifyMeetingUsers(..., email)` ou `notifyAdmins(..., { about })`. Table
   action → destinataires : `tests/emails-notifications.test.ts`. Les messages
   du chat restent en push seulement.
+- **Pièces des jeunes** (liste de la paie FEVES, 2026-12-09) : source unique
+  `shared/pieces.ts`, fichiers dans le Drive de FEVES, jamais en base.
+  N° de sécu = photo de la carte Vitale, **jamais un numéro saisi ni stocké** ;
+  jamais « même n° que le parent » (chaque jeune a son propre NIR). La carte
+  Vitale n'est pas une pièce d'identité. « Je n'ai pas cette pièce » réservé
+  aux pièces `optional` (`JuniorPieceWaiver`). `User.birthPlace` obligatoire
+  pour un jeune (DPAE) et retiré des profils publics (`sanitizeUserPublic` est
+  une liste noire : tout nouveau champ personnel doit y être ajouté). Dates de
+  contrat : chez la RH, jamais dans Lyannaj. Détail dans `docs/decisions.md`.
 - **Suppression de compte** : jamais automatique. `POST /api/account/deletion-request`
   dépose une demande chez les admins (onglet Signalements) ; un humain supprime.
   La suppression garde les paiements (`buyerName`/`buyerEmail` figés, 10 ans)

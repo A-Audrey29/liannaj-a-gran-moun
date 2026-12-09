@@ -862,6 +862,7 @@ function ProfileDialog({ user, open, onOpenChange }: { user: SafeUser | null; op
     { label: "Ville", value: user.city },
     { label: "Code postal", value: user.postalCode },
     { label: "Date de naissance", value: user.birthDate ? formatDate(user.birthDate) : null },
+    { label: "Lieu de naissance", value: user.birthPlace, show: user.role === "JUNIOR" },
     { label: "Bio", value: user.bio },
     { label: "École", value: user.schoolName, show: user.role === "JUNIOR" },
     { label: "Référent", value: user.referentTitle && user.referentFirstName && user.referentLastName ? `${user.referentTitle} ${user.referentFirstName} ${user.referentLastName}` : null, show: user.role === "JUNIOR" },

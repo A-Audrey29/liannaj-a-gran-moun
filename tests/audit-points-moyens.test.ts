@@ -40,6 +40,7 @@ const jeune = (birthDate: string) => ({
   lastName: "Test",
   role: "JUNIOR",
   birthDate,
+  birthPlace: "Pointe-à-Pitre",
   schoolName: "Lycée Test",
   referentLastName: "Prof",
   referentEmail: "prof@lycee.test",

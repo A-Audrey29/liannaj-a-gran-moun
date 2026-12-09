@@ -24,6 +24,7 @@ import { useSearch, useLocation, Redirect } from "wouter";
 import { RefreshCw, Heart, GraduationCap } from "lucide-react";
 import { validatorAccountSchema } from "@shared/schema";
 import { CONTACT_EMAIL, PLATFORM_NAME } from "@shared/branding";
+import { ContactButton } from "@/components/contact-button";
 
 // Page de confirmation de validation d'inscription.
 // Le lien reçu par email pointe sur GET /api/validate qui redirige ici SANS
@@ -191,7 +192,8 @@ export default function Validate() {
     const s = info.student;
     const teacher = info.teacher ?? { email: null, account: "other" as const };
     return (
-      <div className="flex justify-center p-4 py-10">
+      <div className="flex justify-center p-4 pt-10 pb-24">
+        <ContactButton />
         <div className="w-full max-w-xl space-y-6 text-lg">
           <div className="text-center">
             <h1 className="text-2xl md:text-3xl font-bold mb-2" data-testid="text-validate-title">
@@ -354,7 +356,8 @@ export default function Validate() {
 
   // Senior: validated by their trusted person (aidant).
   return (
-    <div className="flex justify-center p-4 py-10">
+    <div className="flex justify-center p-4 pt-10 pb-24">
+      <ContactButton />
       <div className="w-full max-w-xl space-y-6 text-lg">
         <div className="text-center">
           <h1 className="text-2xl md:text-3xl font-bold mb-2" data-testid="text-validate-title">

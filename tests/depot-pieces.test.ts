@@ -735,3 +735,120 @@ describe("corrections de la relecture du 2026-12-03", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("pièces demandées par la paie (2026-12-09)", () => {
+  const waive = (agent: Awaited<ReturnType<typeof loginAs>>, type: string, waived = true) =>
+    agent.put(`/api/documents/waivers/${type}`).send({ waived });
+
+  it("mineur : pièce d'identité et autorisation du responsable légal, avec le modèle ; majeur : ni l'une ni l'autre", async () => {
+    const res = await (await loginAs(await createUser("JUNIOR", mineur()))).get("/api/documents");
+    const types = res.body.items.map((i: any) => i.type);
+    expect(types).toEqual(expect.arrayContaining(["IDENTITE", "CARTE_VITALE", "IDENTITE_RESPONSABLE", "AUTORISATION_PARENTALE"]));
+    const autorisation = res.body.items.find((i: any) => i.type === "AUTORISATION_PARENTALE");
+    expect(autorisation).toMatchObject({ optional: false, templateUrl: "/autorisation-parentale", waivedAt: null });
+    expect(res.body.items.find((i: any) => i.type === "CARTE_VITALE").optional).toBe(true);
+
+    const res2 = await (await loginAs(await createUser("JUNIOR", majeur()))).get("/api/documents");
+    const types2 = res2.body.items.map((i: any) => i.type);
+    expect(types2).not.toContain("IDENTITE_RESPONSABLE");
+    expect(types2).not.toContain("AUTORISATION_PARENTALE");
+  });
+
+  it("« Je n'ai pas » une pièce facultative : visible du jeune et de la RH, un seul avis même en double clic", async () => {
+    const admin = await createUser("ADMIN");
+    const jeune = await createUser("JUNIOR", { firstName: "Léa", lastName: "Dupont", birthPlace: "Basse-Terre", ...majeur() });
+    const agent = await loginAs(jeune);
+
+    const [r1, r2] = await Promise.all([waive(agent, "CARTE_VITALE"), waive(agent, "CARTE_VITALE")]);
+    expect([r1.status, r2.status]).toEqual([200, 200]);
+    expect(r2.body.items.find((i: any) => i.type === "CARTE_VITALE").waivedAt).not.toBeNull();
+    expect(await prisma.juniorPieceWaiver.count({ where: { userId: jeune.id } })).toBe(1);
+
+    await vi.waitFor(async () => expect(await notificationsOf(admin.id)).toHaveLength(1));
+    expect((await notificationsOf(admin.id))[0].message).toContain("Carte Vitale");
+
+    const agentAdmin = await loginAs(admin);
+    const adminRes = await agentAdmin.get("/api/admin/documents");
+    expect(adminRes.body.juniors).toHaveLength(1);
+    expect(adminRes.body.juniors[0]).toMatchObject({ userId: jeune.id, birthPlace: "Basse-Terre", documents: [] });
+    expect(adminRes.body.juniors[0].waived).toEqual([
+      expect.objectContaining({ type: "CARTE_VITALE", label: "Carte Vitale" }),
+    ]);
+    // Rien à vérifier pour la RH : le badge ne compte pas une pièce absente.
+    expect((await agentAdmin.get("/api/admin/documents/count")).body.count).toBe(0);
+  });
+
+  it("le jeune peut décocher ; une pièce obligatoire ou non demandée ne peut pas être déclarée absente", async () => {
+    const agent = await loginAs(await createUser("JUNIOR", majeur()));
+    await waive(agent, "ASSURANCE_RC");
+    const off = await waive(agent, "ASSURANCE_RC", false);
+    expect(off.status).toBe(200);
+    expect(off.body.items.find((i: any) => i.type === "ASSURANCE_RC").waivedAt).toBeNull();
+
+    expect((await waive(agent, "IDENTITE")).status).toBe(400);
+    expect((await waive(agent, "AUTORISATION_PARENTALE")).status).toBe(400); // majeur : pas demandée
+    expect((await waive(agent, "INCONNUE")).status).toBe(400);
+    expect((await agent.put("/api/documents/waivers/CARTE_VITALE").send({ waived: "oui" })).status).toBe(400);
+    expect(await prisma.juniorPieceWaiver.count()).toBe(0);
+  });
+
+  it("pièce déjà déposée : impossible de la déclarer absente ; déposer efface la déclaration", async () => {
+    const agent = await loginAs(await createUser("JUNIOR", majeur()));
+    await waive(agent, "CARTE_VITALE");
+    expect((await deposer(agent, "CARTE_VITALE", png, "vitale.png")).status).toBe(201);
+    expect(await prisma.juniorPieceWaiver.count()).toBe(0);
+
+    const res = await waive(agent, "CARTE_VITALE");
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/déjà déposé/);
+  });
+
+  it("compte d'un jeune validé : e-mail avec le bouton « Déposer mes pièces » + notification ; senior : rien de tout ça", async () => {
+    const admin = await loginAs(await createUser("ADMIN"));
+    const jeune = await createUser("JUNIOR", { status: "PENDING_VALIDATION", ...majeur() });
+    const senior = await createUser("SENIOR", { status: "PENDING_VALIDATION" });
+    expect((await admin.patch(`/api/admin/users/${jeune.id}/validate`)).status).toBe(200);
+    expect((await admin.patch(`/api/admin/users/${senior.id}/validate`)).status).toBe(200);
+
+    const mails = vi.mocked(sendEmail).mock.calls.map(([m]) => m as { to: string; htmlContent: string });
+    const auJeune = mails.find((m) => m.to === jeune.email)!;
+    expect(auJeune.htmlContent).toContain("/mon-espace?tab=pieces");
+    expect(auJeune.htmlContent).toContain("D&eacute;poser mes pi&egrave;ces");
+    expect(mails.find((m) => m.to === senior.email)!.htmlContent).not.toContain("tab=pieces");
+
+    await vi.waitFor(async () =>
+      expect((await notificationsOf(jeune.id)).map((n) => n.title)).toContain("Déposez vos pièces")
+    );
+    expect((await notificationsOf(senior.id)).map((n) => n.title)).not.toContain("Déposez vos pièces");
+  });
+
+  it("dernière pièce vérifiée : « dossier complet » au jeune (notification + e-mail) et à la RH, pas avant", async () => {
+    const admin = await createUser("ADMIN");
+    const agentAdmin = await loginAs(admin);
+    const jeune = await createUser("JUNIOR", majeur());
+    const agent = await loginAs(jeune);
+    await waive(agent, "CERTIFICAT_SCOLARITE");
+    await waive(agent, "ASSURANCE_RC");
+    await deposer(agent, "IDENTITE", png, "id.png");
+    await deposer(agent, "CARTE_VITALE", png, "vitale.png");
+    const [d1, d2] = await prisma.juniorDocument.findMany({ where: { userId: jeune.id }, orderBy: { createdAt: "asc" } });
+
+    await agentAdmin.post(`/api/admin/documents/${d1.id}/review`).send({ status: "VERIFIED" });
+    await new Promise((r) => setTimeout(r, 100));
+    expect((await notificationsOf(jeune.id)).map((n) => n.title)).not.toContain("Dossier complet");
+
+    await agentAdmin.post(`/api/admin/documents/${d2.id}/review`).send({ status: "VERIFIED" });
+    await vi.waitFor(async () => expect((await notificationsOf(jeune.id)).map((n) => n.title)).toContain("Dossier complet"));
+    await vi.waitFor(async () => expect((await notificationsOf(admin.id)).map((n) => n.title)).toContain("Dossier complet"));
+    expect(vi.mocked(sendEmail).mock.calls.some(([m]: any) => m.to === jeune.email && m.subject.includes("Dossier complet"))).toBe(true);
+
+    const res = await agent.get("/api/documents");
+    expect(res.body.items.every((i: any) => i.latest?.status === "VERIFIED" || i.waivedAt)).toBe(true);
+  });
+
+  it("réservé aux jeunes connectés", async () => {
+    expect((await (await anonymousAgent()).put("/api/documents/waivers/CARTE_VITALE").send({ waived: true })).status).toBe(401);
+    const senior = await loginAs(await createUser("SENIOR"));
+    expect((await senior.put("/api/documents/waivers/CARTE_VITALE").send({ waived: true })).status).toBe(403);
+  });
+});

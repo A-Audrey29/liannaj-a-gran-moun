@@ -20,6 +20,7 @@ import { gpDayISO } from "../../shared/dates";
 import { estMineur } from "../../shared/mineurs";
 import {
   piecesFor,
+  dossierComplete,
   pieceById,
   type AdminPiecesResponse,
   type MyPiecesResponse,
@@ -172,7 +173,9 @@ async function notifyAdmins(title: string, message: string, link: string, emailP
 }
 
 const ADMIN_TAB_LINK = "/admin?tab=pieces";
-const JUNIOR_TAB_LINK = "/mon-espace?tab=pieces";
+/** Onglet « Mes pièces » du jeune (liens des e-mails et notifications). */
+export const JUNIOR_PIECES_LINK = "/mon-espace?tab=pieces";
+const JUNIOR_TAB_LINK = JUNIOR_PIECES_LINK;
 
 /** En mémoire : une alerte par panne, puis un avis quand ça remarche. */
 let driveOutageReported = false;
@@ -218,19 +221,25 @@ async function reportDriveRecovered(): Promise<void> {
 
 /** Ce que le jeune voit : chaque pièce demandée et l'état de son dernier dépôt. */
 export async function myPieces(user: { id: string; birthDate: Date | null }): Promise<MyPiecesResponse> {
-  const docs = await prisma.juniorDocument.findMany({
-    where: { userId: user.id },
-    orderBy: { createdAt: "desc" },
-    select: { type: true, status: true, createdAt: true, rejectionReason: true },
-  });
+  const [docs, waivers] = await Promise.all([
+    prisma.juniorDocument.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      select: { type: true, status: true, createdAt: true, rejectionReason: true },
+    }),
+    prisma.juniorPieceWaiver.findMany({ where: { userId: user.id }, select: { type: true, createdAt: true } }),
+  ]);
   return {
     available: isDriveConfigured(),
     items: piecesFor(estMineur(user.birthDate, new Date())).map((p) => {
       const latest = docs.find((d) => d.type === p.id);
+      const waiver = p.optional ? waivers.find((w) => w.type === p.id) : undefined;
       return {
         type: p.id,
         label: p.label,
         hint: p.hint,
+        optional: !!p.optional,
+        templateUrl: p.templateUrl ?? null,
         latest: latest
           ? {
               status: latest.status,
@@ -238,9 +247,54 @@ export async function myPieces(user: { id: string; birthDate: Date | null }): Pr
               rejectionReason: latest.status === "REJECTED" ? latest.rejectionReason : null,
             }
           : null,
+        waivedAt: waiver ? waiver.createdAt.toISOString() : null,
       };
     }),
   };
+}
+
+/**
+ * « Je n'ai pas cette pièce » (waived = true) ou retour en arrière (false).
+ * Seulement pour une pièce facultative demandée à ce jeune, et pas quand un
+ * dépôt attend ou est vérifié : la RH a déjà le document.
+ * Lève PieceRejectedError (400).
+ */
+export async function setPieceWaiver(
+  user: { id: string; firstName: string; lastName: string; birthDate: Date | null },
+  type: string,
+  waived: boolean
+): Promise<void> {
+  const piece = piecesFor(estMineur(user.birthDate, new Date())).find((p) => p.id === type);
+  if (!piece?.optional) throw new PieceRejectedError("Cette pièce ne peut pas être déclarée absente.");
+
+  if (!waived) {
+    await prisma.juniorPieceWaiver.deleteMany({ where: { userId: user.id, type } });
+    return;
+  }
+  const latest = await prisma.juniorDocument.findFirst({
+    where: { userId: user.id, type },
+    orderBy: { createdAt: "desc" },
+    select: { status: true },
+  });
+  if (latest && latest.status !== "REJECTED") {
+    throw new PieceRejectedError("Vous avez déjà déposé cette pièce.");
+  }
+  // createMany + skipDuplicates : un double clic ne crée pas deux lignes
+  // (contrainte unique), et l'avis ne part qu'à la première déclaration.
+  const { count } = await prisma.juniorPieceWaiver.createMany({ data: [{ userId: user.id, type }], skipDuplicates: true });
+  if (count === 0) return;
+  void notifyAdmins(
+    "Pièce absente déclarée",
+    `${user.firstName} ${user.lastName} n'a pas : ${piece.label}.`,
+    ADMIN_TAB_LINK,
+    [
+      `${user.firstName} ${user.lastName} déclare ne pas avoir cette pièce : ${piece.label}.`,
+      "Le dossier peut avancer sans elle. Si elle vous est indispensable, contactez le jeune.",
+    ],
+    "Ouvrir l'onglet Pièces"
+  ).catch((err) => console.error("[PIECES] Avis admin non créé:", err));
+  // La pièce absente était peut-être la dernière qui manquait.
+  void notifyIfDossierComplete(user.id).catch((err) => console.error("[PIECES] Avis de dossier complet non envoyé:", err));
 }
 
 /**
@@ -286,9 +340,13 @@ export async function depositPiece(
   void reportDriveRecovered().catch((e) => console.error("[PIECES] Avis de reprise non envoyé:", e));
 
   try {
-    await prisma.juniorDocument.create({
-      data: { userId: user.id, type, driveFileId, mimeType: file.mimeType, byteSize: file.data.length },
-    });
+    // Le jeune a finalement la pièce : sa déclaration « je n'ai pas » tombe.
+    await prisma.$transaction([
+      prisma.juniorDocument.create({
+        data: { userId: user.id, type, driveFileId, mimeType: file.mimeType, byteSize: file.data.length },
+      }),
+      prisma.juniorPieceWaiver.deleteMany({ where: { userId: user.id, type } }),
+    ]);
   } catch (err) {
     // Le fichier est dans le Drive mais la base a échoué. Lyannaj ne peut pas
     // le retirer (rôle Contributeur, voulu) : il reste dans le dossier du
@@ -310,35 +368,43 @@ export async function depositPiece(
   ).catch((err) => console.error("[PIECES] Avis admin non créé:", err));
 }
 
-/** Onglet admin « Pièces » : jeunes ayant déposé, et dossiers à effacer. */
+/** Onglet admin « Pièces » : jeunes ayant déposé ou déclaré une pièce absente, et dossiers à effacer. */
 export async function adminPieces(): Promise<AdminPiecesResponse> {
-  const [folders, docs] = await Promise.all([
+  const juniorSelect = { id: true, firstName: true, lastName: true, birthPlace: true } as const;
+  const [folders, docs, waivers] = await Promise.all([
     prisma.juniorDocumentFolder.findMany({ orderBy: { createdAt: "desc" } }),
     prisma.juniorDocument.findMany({
       orderBy: { createdAt: "desc" },
       include: {
-        user: { select: { id: true, firstName: true, lastName: true } },
+        user: { select: juniorSelect },
         reviewedBy: { select: { firstName: true, lastName: true } },
       },
     }),
+    prisma.juniorPieceWaiver.findMany({ orderBy: { createdAt: "desc" }, include: { user: { select: juniorSelect } } }),
   ]);
 
   const folderByUser = new Map(folders.filter((f) => f.userId).map((f) => [f.userId!, f.driveFolderId]));
   const juniors = new Map<string, AdminPiecesResponse["juniors"][number]>();
-  for (const d of docs) {
-    let j = juniors.get(d.userId);
+  const entryFor = (u: { id: string; firstName: string; lastName: string; birthPlace: string | null }) => {
+    let j = juniors.get(u.id);
     if (!j) {
-      const folderId = folderByUser.get(d.userId);
+      const folderId = folderByUser.get(u.id);
       j = {
-        userId: d.userId,
-        firstName: d.user.firstName,
-        lastName: d.user.lastName,
+        userId: u.id,
+        firstName: u.firstName,
+        lastName: u.lastName,
+        birthPlace: u.birthPlace,
         folderUrl: folderId ? driveFolderUrl(folderId) : null,
         documents: [],
+        waived: [],
       };
-      juniors.set(d.userId, j);
+      juniors.set(u.id, j);
     }
-    j.documents.push({
+    return j;
+  };
+  // Dépôts d'abord : un jeune qui a déposé récemment reste en haut de la liste.
+  for (const d of docs) {
+    entryFor(d.user).documents.push({
       id: d.id,
       type: d.type,
       // Pièce retirée de la liste depuis le dépôt : on montre son identifiant.
@@ -348,6 +414,13 @@ export async function adminPieces(): Promise<AdminPiecesResponse> {
       reviewedAt: d.reviewedAt?.toISOString() ?? null,
       reviewedByName: d.reviewedBy ? `${d.reviewedBy.firstName} ${d.reviewedBy.lastName}` : null,
       rejectionReason: d.rejectionReason,
+    });
+  }
+  for (const w of waivers) {
+    entryFor(w.user).waived.push({
+      type: w.type,
+      label: pieceById(w.type)?.label ?? w.type,
+      declaredAt: w.createdAt.toISOString(),
     });
   }
 
@@ -415,8 +488,76 @@ export async function reviewPiece(
     void notifyJuniorToRedeposit(doc.userId, doc.type, decision.reason).catch((err) =>
       console.error("[PIECES] Avis au jeune non envoyé:", err)
     );
+  } else {
+    void notifyIfDossierComplete(doc.userId).catch((err) => console.error("[PIECES] Avis de dossier complet non envoyé:", err));
   }
   return "ok";
+}
+
+/**
+ * Compte du jeune tout juste validé : notification « Déposez vos pièces » s'il
+ * n'a encore rien déposé ni déclaré (l'e-mail « compte ouvert » porte déjà le
+ * bouton). Rien pour un compte réactivé dont le dossier est déjà commencé.
+ */
+export async function notifyJuniorPiecesToDeposit(userId: string): Promise<void> {
+  const [docs, waivers] = await Promise.all([
+    prisma.juniorDocument.count({ where: { userId } }),
+    prisma.juniorPieceWaiver.count({ where: { userId } }),
+  ]);
+  if (docs + waivers > 0) return;
+  await prisma.notification.create({
+    data: {
+      userId,
+      type: "SYSTEM",
+      title: "Déposez vos pièces",
+      message: `L'association ${ORGANIZATION_NAME} a besoin de quelques documents pour votre contrat.`,
+      link: JUNIOR_TAB_LINK,
+    },
+  });
+}
+
+/**
+ * Dernière pièce vérifiée (ou déclarée absente) : le jeune apprend que son
+ * dossier est complet, la RH qu'elle peut préparer le contrat. Appelée après
+ * chaque vérification et chaque « Je n'ai pas cette pièce ».
+ */
+async function notifyIfDossierComplete(userId: string): Promise<void> {
+  const junior = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { id: true, email: true, firstName: true, lastName: true, birthDate: true },
+  });
+  if (!junior) return;
+  if (!dossierComplete((await myPieces(junior)).items)) return;
+
+  const name = `${junior.firstName} ${junior.lastName}`;
+  const title = "Dossier complet";
+  await prisma.notification.create({
+    data: { userId: junior.id, type: "SYSTEM", title, message: "Toutes vos pièces sont reçues et vérifiées. Merci !", link: JUNIOR_TAB_LINK },
+  });
+  sendEmail({
+    to: junior.email,
+    subject: `${PLATFORM_NAME} - ${title}`,
+    htmlContent: getMeetingNoticeEmailHtml(
+      name,
+      "Votre dossier est complet",
+      [
+        `L'équipe ${ORGANIZATION_NAME} a vérifié toutes vos pièces. Vous n'avez plus rien à déposer.`,
+        `${ORGANIZATION_NAME} revient vers vous pour votre contrat.`,
+      ],
+      "Voir mes pièces",
+      `${getBaseUrl()}${JUNIOR_TAB_LINK}`
+    ),
+  }).catch((err) => console.error("[PIECES] E-mail au jeune non envoyé:", err));
+  await notifyAdmins(
+    "Dossier complet",
+    `Toutes les pièces de ${name} sont vérifiées : le contrat peut être préparé.`,
+    ADMIN_TAB_LINK,
+    [
+      `Toutes les pièces de ${name} sont vérifiées (ou déclarées absentes quand elles sont facultatives).`,
+      "Le contrat peut être préparé. Pensez à effacer du Drive les pièces dont vous n'avez plus besoin.",
+    ],
+    "Ouvrir l'onglet Pièces"
+  );
 }
 
 /** Le jeune apprend qu'une pièce est à redéposer, et pourquoi (notification + e-mail). */

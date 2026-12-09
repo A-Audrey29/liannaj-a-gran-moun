@@ -20,7 +20,7 @@ import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
 import StatusBadge from "@/components/status-badge";
-import { Search, Calendar, MessageCircle, Mail, User, LayoutGrid, ChevronRight, ChevronLeft, Plus, Check, X, Pencil, Heart, Camera, Trash2, AlertTriangle, Users, ClipboardCheck, List, GalleryHorizontalEnd, MapPin, Lock, HelpCircle, Loader2, CalendarClock, BookOpen } from "lucide-react";
+import { Search, Calendar, MessageCircle, Mail, User, LayoutGrid, ChevronRight, ChevronLeft, Plus, Check, X, Pencil, Heart, Camera, Trash2, AlertTriangle, Users, ClipboardCheck, List, GalleryHorizontalEnd, MapPin, Lock, HelpCircle, Loader2, CalendarClock, BookOpen, FileCheck } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { updateProfileSchema, type UpdateProfileInput, changePasswordSchema, type ChangePasswordInput } from "@shared/schema";
 import type { Relation, User as UserType, Intervention, Category } from "@shared/schema";
@@ -29,7 +29,8 @@ import MeetingHistory from "@/components/meeting-history";
 import { MeetingDoneButton } from "@/components/meeting-done-button";
 import { JuniorMeetingActions, HouseholdCancelButton } from "@/components/meeting-actions";
 import DisponibilitesTab from "@/components/disponibilites-tab";
-import PiecesTab from "@/components/pieces-tab";
+import PiecesTab, { MY_PIECES_KEY } from "@/components/pieces-tab";
+import { piecesToDeposit, dossierComplete, type MyPiecesResponse } from "@shared/pieces";
 import { AccountDeletionRequest } from "@/components/account-deletion-request";
 import { homeTabsFor } from "@/lib/space-tabs";
 import { MobileTabsMenu } from "@/components/mobile-tabs-menu";
@@ -296,6 +297,25 @@ function DashboardCard({ icon: Icon, count, label, detail, onClick, highlight, t
   );
 }
 
+/** Jeune : pièces encore à déposer pour le contrat (shared/pieces.ts). */
+function PiecesDashboardCard({ onOpen }: { onOpen: () => void }) {
+  const { data } = useQuery<MyPiecesResponse>({ queryKey: [MY_PIECES_KEY] });
+  if (!data) return null;
+  const toDeposit = piecesToDeposit(data.items);
+  const complete = dossierComplete(data.items);
+  return (
+    <DashboardCard
+      icon={FileCheck}
+      count={toDeposit}
+      label="Pièces à déposer"
+      detail={toDeposit > 0 ? "Pour votre contrat" : complete ? "Dossier complet" : "En cours de vérification"}
+      onClick={onOpen}
+      highlight={toDeposit > 0 ? "orange" : undefined}
+      testId="card-pieces-junior"
+    />
+  );
+}
+
 function DashboardTab({ counts, isLoading, user, onSwitchTab, creditAvailable, onOpenAteliers }: { counts: DashboardCounts; isLoading: boolean; user: AuthUser | null; onSwitchTab: (tab: string) => void; creditAvailable?: number; onOpenAteliers: () => void }) {
   const isJunior = user?.role === "JUNIOR";
 
@@ -382,6 +402,7 @@ function DashboardTab({ counts, isLoading, user, onSwitchTab, creditAvailable, o
               highlight={counts.feedbackCount > 0 ? "orange" : undefined}
               testId="card-feedback-junior"
             />
+            <PiecesDashboardCard onOpen={() => onSwitchTab("pieces")} />
           </>
         ) : (
           <>
@@ -1112,6 +1133,7 @@ function ProfilTab({ user }: { user: AuthUser | null }) {
           <div className="space-y-1 text-sm">
             <ProfileField label="Email" value={user.email} />
             <ProfileField label="Téléphone" value={user.phone} />
+            {user.role === "JUNIOR" && <ProfileField label="Lieu de naissance" value={user.birthPlace} />}
             <ProfileField label="Adresse" value={user.address} />
             <ProfileField label="Ville" value={user.city} />
             <ProfileField label="Code postal" value={user.postalCode} />
@@ -1324,6 +1346,7 @@ function EditProfileDialog({ user, open, onOpenChange }: { user: AuthUser; open:
     defaultValues: {
       firstName: user.firstName || "",
       lastName: user.lastName || "",
+      birthPlace: user.birthPlace || "",
       phone: user.phone || "",
       address: user.address || "",
       city: user.city || "",
@@ -1398,6 +1421,15 @@ function EditProfileDialog({ user, open, onOpenChange }: { user: AuthUser; open:
                     <FormMessage />
                   </FormItem>
                 )} />
+                {user.role === "JUNIOR" && (
+                  <FormField control={form.control} name="birthPlace" render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Lieu de naissance</FormLabel>
+                      <FormControl><Input placeholder="Commune (et pays si hors de France)" {...field} data-testid="input-edit-birthPlace" /></FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )} />
+                )}
                 <FormField control={form.control} name="address" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Adresse</FormLabel>
