@@ -70,6 +70,32 @@ sont prévenus.
 nombre de rencontres concernées. Pas d'e-mail : c'est une information, pas
 une action à faire.
 
+## Heures des jeunes pour la paie : chaque début de mois
+
+Les jeunes sont salariés : chaque rencontre **clôturée** est une heure payée.
+
+À partir du **1er du mois**, pour le mois précédent (l'export est manuel, le
+jour exact importe peu) :
+
+1. Ouvrir *Admin → onglet Heures (paie)*. Le mois précédent est déjà choisi.
+2. Si un encadré orange liste des rencontres « terminées mais pas encore
+   clôturées » (elles ne sont pas comptées) : dans l'onglet Rencontres,
+   vérifier avec le sénior, puis cliquer **« Marquer réalisée »** si elle a eu
+   lieu, ou **« Annuler »** si le jeune n'est pas venu.
+3. Revenir sur *Heures (paie)* : l'encadré a disparu. Cliquer
+   **« Télécharger le CSV »** et l'envoyer au gestionnaire de paie.
+
+Pourquoi l'encadré apparaît surtout le 1er et le 2 : une rencontre se clôture
+automatiquement 48 h après sa fin. Celles du 30 et du 31 ne le sont donc pas
+encore.
+
+Ne sont **jamais** comptées : les rencontres annulées, refusées, jamais
+confirmées, ou déclarées **« N'a pas eu lieu »** (par exemple quand le sénior
+signale que le jeune n'est pas venu ; le crédit lui est alors rendu).
+
+Si une rencontre est déclarée « N'a pas eu lieu » **après** l'envoi du
+fichier, prévenir le gestionnaire de paie à la main.
+
 ## Le seul cas où l'équipe doit agir : la rencontre jamais confirmée
 
 Une rencontre restée **« proposée »** (le jeune n'a jamais confirmé) ne se

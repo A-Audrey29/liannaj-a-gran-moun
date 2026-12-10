@@ -3,6 +3,48 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-12-09 — Export mensuel des heures des jeunes pour la paie
+
+**Contexte.** Les jeunes sont **salariés** de FEVES : chaque rencontre tenue
+est une heure payée. La paie est faite par le gestionnaire de paie de FEVES
+(pas par Lyannaj, pas par le CEA, voir 2026-12-03). Il a besoin chaque mois
+du nombre d'heures réalisées par jeune.
+
+**Décision.** Onglet admin **« Heures (paie) »** : choix du mois, détail par
+jeune, bouton « Télécharger le CSV ». Route `GET /api/admin/payroll-hours`,
+règles dans `shared/paie.ts`. Pas de migration : tout se calcule depuis
+`Intervention`.
+
+- **Colonnes du CSV** (demandées par Audrey) : Jeune ; Date ; Service ;
+  Sénior ; Temps (h) ; Total des heures. Une ligne par rencontre, puis une
+  ligne « Total <jeune> » qui seule remplit la dernière colonne (un total
+  répété sur chaque ligne serait additionné par erreur dans Excel). Heures en
+  décimales à la française (`1,5` = 1 h 30). Service = ateliers de la
+  rencontre (`tasks`), séparés par « / ».
+- **Comptée** = rencontre clôturée (`COMPLETED`, `COMPLETED_PENDING_FEEDBACK`).
+  Annulée, refusée, jamais confirmée, ou déclarée « N'a pas eu lieu » par
+  l'admin (elle repasse `CANCELLED`, crédit rendu) : jamais comptée. Le litige
+  « le jeune n'est pas venu » passe donc par ce bouton, rien d'autre à faire.
+- **Mois de Guadeloupe** (UTC-4) : une rencontre du 30 à 23 h 30 en
+  Guadeloupe (1er à 3 h 30 UTC) compte pour le 30.
+- **Export manuel, à partir du 1er du mois.** La clôture automatique a lieu
+  48 h après la fin : le 1er, les rencontres du 30 et du 31 ne sont pas encore
+  clôturées et manqueraient. Plutôt que d'imposer une date (le 3 avait été
+  envisagé), l'onglet **liste** en alerte les rencontres du mois terminées mais
+  pas encore clôturées (date, jeune, sénior, durée) avec la consigne : les
+  clôturer (« Marquer réalisée ») ou les annuler (« Annuler ») dans l'onglet
+  Rencontres, puis exporter. Audrey : « le 1 ou le 3, qu'importe puisqu'il est
+  manuel ».
+
+**Écarté.** Envoi automatique par e-mail au gestionnaire de paie : la clé
+Brevo de prod n'est pas vérifiée, et le fichier contient noms et heures de
+travail de mineurs ; un téléchargement par un admin connecté est plus sûr.
+À reconsidérer si FEVES le demande.
+
+**Limite.** Une rencontre corrigée (« N'a pas eu lieu ») **après** l'envoi du
+fichier ne corrige pas la paie déjà faite : l'équipe prévient le gestionnaire
+de paie à la main (la ligne disparaît si on re-télécharge le mois).
+
 ## 2026-12-08 — E-mail pour toute action qui attend quelqu'un, et tests navigateur
 
 **Contexte.** Audit des notifications : 10 actions qui attendent une réponse

@@ -59,6 +59,8 @@ import { createPasswordResetToken, resetPasswordWithToken } from "./lib/password
 import { createEmailVerificationToken, readEmailVerificationToken } from "./lib/email-verification";
 import { closeMeeting } from "./lib/meeting-completion";
 import { isMeetingEnded } from "../shared/meeting-check";
+import { gpMonthRange, groupPayrollByJunior, payrollQuerySchema } from "../shared/paie";
+import type { PayrollReport } from "../shared/paie";
 import { destroyUserSessions } from "./lib/sessions";
 
 const TAILLE_MAX_PHOTO = 5 * 1024 * 1024;
@@ -2654,6 +2656,58 @@ export async function registerRoutes(
 
   // Names are returned for admin follow-up (calling back a detractor). The CSV
   // export built from this list drops them: the funder gets no identity.
+  // Export des heures des jeunes pour la paie (shared/paie.ts) : rencontres
+  // clôturées du mois de Guadeloupe, par jeune. Admin seulement : noms et
+  // heures de travail de mineurs.
+  app.get("/api/admin/payroll-hours", requireAdmin, async (req, res) => {
+    try {
+      const parsed = payrollQuerySchema.safeParse(req.query);
+      if (!parsed.success) {
+        return res.status(400).json({
+          message: "Paramètres invalides",
+          errors: parsed.error.flatten().fieldErrors,
+        });
+      }
+      const { month } = parsed.data;
+      const { from, toExclusive } = gpMonthRange(month);
+      const rows = await storage.getMeetingHistory(
+        { kind: "all" },
+        { status: [...COMPLETED_STATUSES, "CONFIRMED"], from, to: new Date(toExclusive.getTime() - 1) }
+      );
+      const now = new Date();
+      const closed = rows.filter((r) => COMPLETED_STATUSES.includes(r.status));
+      const report: PayrollReport = {
+        month,
+        juniors: groupPayrollByJunior(
+          closed.map((r) => ({
+            id: r.id,
+            scheduledDate: r.scheduledDate.toISOString(),
+            durationMinutes: r.durationMinutes,
+            tasks: r.tasks,
+            seniorName: `${r.relation.senior.firstName} ${r.relation.senior.lastName}`,
+            juniorId: r.relation.juniorId,
+            juniorFirstName: r.relation.junior.firstName,
+            juniorLastName: r.relation.junior.lastName,
+          }))
+        ),
+        notClosed: rows
+          .filter((r) => r.status === "CONFIRMED" && isMeetingEnded(r, now))
+          .sort((a, b) => a.scheduledDate.getTime() - b.scheduledDate.getTime())
+          .map((r) => ({
+            id: r.id,
+            scheduledDate: r.scheduledDate.toISOString(),
+            durationMinutes: r.durationMinutes,
+            juniorName: `${r.relation.junior.firstName} ${r.relation.junior.lastName}`,
+            seniorName: `${r.relation.senior.firstName} ${r.relation.senior.lastName}`,
+          })),
+      };
+      res.json(report);
+    } catch (err) {
+      console.error("[PAYROLL_HOURS] Error:", err);
+      res.status(500).json({ message: "Erreur" });
+    }
+  });
+
   app.get("/api/admin/nps", requireAdmin, async (req, res) => {
     try {
       const parsed = npsQuerySchema.safeParse(req.query);

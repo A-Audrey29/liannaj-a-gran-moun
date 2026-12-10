@@ -195,6 +195,11 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   `notifyMeetingUsers(..., email)` ou `notifyAdmins(..., { about })`. Table
   action → destinataires : `tests/emails-notifications.test.ts`. Les messages
   du chat restent en push seulement.
+- **Heures des jeunes (paie)** : les jeunes sont salariés, une rencontre
+  clôturée = heures payées. Onglet admin « Heures (paie) », export CSV manuel
+  à partir du 1er ; les rencontres pas encore clôturées (clôture auto à 48 h)
+  sont listées en alerte, non comptées. Ne compter que `COMPLETED_STATUSES`,
+  par mois de Guadeloupe (`shared/paie.ts`). Détail dans `docs/decisions.md`.
 - **Suppression de compte** : jamais automatique. `POST /api/account/deletion-request`
   dépose une demande chez les admins (onglet Signalements) ; un humain supprime.
   La suppression garde les paiements (`buyerName`/`buyerEmail` figés, 10 ans)
