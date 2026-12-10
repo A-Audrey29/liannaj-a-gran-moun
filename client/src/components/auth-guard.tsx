@@ -1,6 +1,7 @@
 import { useAuth } from "@/hooks/use-auth";
 import { Redirect } from "wouter";
 import { Loader2 } from "lucide-react";
+import { safeNextPath } from "@shared/safe-redirect";
 
 export default function AuthGuard({ children }: { children: React.ReactNode }) {
   const { isLoading, isAuthenticated } = useAuth();
@@ -14,7 +15,10 @@ export default function AuthGuard({ children }: { children: React.ReactNode }) {
   }
 
   if (!isAuthenticated) {
-    return <Redirect to="/login" />;
+    // Lien d'e-mail ouvert sans être connecté : on revient sur cette page après la connexion.
+    const here = `${window.location.pathname}${window.location.search}`;
+    const next = safeNextPath(here);
+    return <Redirect to={next && next !== "/" ? `/login?next=${encodeURIComponent(next)}` : "/login"} />;
   }
 
   return <>{children}</>;

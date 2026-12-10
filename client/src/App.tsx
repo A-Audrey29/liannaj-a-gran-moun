@@ -30,6 +30,7 @@ const ReferentHome = lazy(() => import("@/pages/referent"));
 const TeacherHome = lazy(() => import("@/pages/teacher"));
 const MentionsLegales = lazy(() => import("@/pages/mentions-legales"));
 const PolitiqueConfidentialite = lazy(() => import("@/pages/politique-confidentialite"));
+const AutorisationParentale = lazy(() => import("@/pages/autorisation-parentale"));
 const CGU = lazy(() => import("@/pages/cgu"));
 const ForgotPassword = lazy(() => import("@/pages/forgot-password"));
 const ResetPassword = lazy(() => import("@/pages/reset-password"));
@@ -118,6 +119,8 @@ function Router() {
         <Route path="/politique-confidentialite" component={PolitiqueConfidentialite} />
         <Route path="/cgu" component={CGU} />
         <Route path="/cgv" component={CGV} />
+        {/* Modèle à imprimer : un parent doit pouvoir l'ouvrir sans compte. */}
+        <Route path="/autorisation-parentale" component={AutorisationParentale} />
         <Route path="/forfaits" component={Forfaits} />
         <Route component={NotFound} />
       </Switch>

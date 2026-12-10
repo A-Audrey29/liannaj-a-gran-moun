@@ -65,10 +65,31 @@ describe("contact obligatoire à l'inscription", () => {
       ...base,
       role: "JUNIOR",
       birthDate: "2009-03-02",
+      birthPlace: "Pointe-à-Pitre",
       referentLastName: "Dupont",
       referentEmail: "contact@test.local",
     });
     expect(junior.success).toBe(true);
+  });
+});
+
+describe("lieu de naissance à l'inscription (déclaration d'embauche)", () => {
+  const jeune = {
+    ...base,
+    role: "JUNIOR",
+    birthDate: "2009-03-02",
+    referentLastName: "Dupont",
+    referentEmail: "contact@test.local",
+  };
+
+  it("jeune sans lieu de naissance (absent ou espaces) : erreur sur le champ", () => {
+    expect(errorsOf(jeune).birthPlace?.[0]).toMatch(/Lieu de naissance requis/);
+    expect(errorsOf({ ...jeune, birthPlace: "   " }).birthPlace?.[0]).toMatch(/Lieu de naissance requis/);
+  });
+
+  it("senior : lieu de naissance non demandé", () => {
+    const errs = errorsOf({ ...base, role: "SENIOR", trustedPersonName: "Marie", trustedPersonEmail: "contact@test.local" });
+    expect(errs.birthPlace).toBeUndefined();
   });
 });
 

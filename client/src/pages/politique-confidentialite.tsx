@@ -19,7 +19,7 @@ import { REPORT_RETENTION_MONTHS, NPS_RETENTION_MONTHS } from "@shared/retention
  */
 export default function PolitiqueConfidentialite() {
   return (
-    <LegalPage title="Politique de confidentialité" lastUpdated="3 décembre 2026">
+    <LegalPage title="Politique de confidentialité" lastUpdated="9 décembre 2026">
       <LegalSection title="Responsable du traitement">
         <p>
           La {ORGANIZATION_LEGAL.fullName} ({ORGANIZATION_NAME}),{" "}
@@ -51,11 +51,12 @@ export default function PolitiqueConfidentialite() {
             disponibilités.
           </li>
           <li>
-            <strong>Pour les jeunes</strong> : lycée, identité et e-mail du
-            professeur qui valide l'inscription et de la personne de confiance ;
-            pièces justificatives demandées par {ORGANIZATION_NAME} (par exemple
-            pièce d'identité, certificat de scolarité, attestation d'assurance,
-            autorisation parentale pour les mineurs).
+            <strong>Pour les jeunes</strong> : lieu de naissance, lycée, identité
+            et e-mail du professeur qui valide l'inscription et de la personne de
+            confiance ; pièces justificatives demandées par {ORGANIZATION_NAME}{" "}
+            pour l'embauche (pièce d'identité, carte Vitale ou attestation de
+            droits, et pour les mineurs : autorisation parentale et pièce
+            d'identité du responsable légal).
           </li>
           <li>
             <strong>Pour les aidants</strong> : lien avec le senior accompagné.
@@ -75,7 +76,8 @@ export default function PolitiqueConfidentialite() {
           dès leur envoi. Les pièces justificatives ne sont pas conservées par{" "}
           {PLATFORM_NAME} : elles sont transmises directement à l'espace de
           stockage sécurisé de {ORGANIZATION_NAME} ; {PLATFORM_NAME} garde
-          seulement la trace du dépôt (type de pièce, date, vérifiée ou non).
+          seulement la trace du dépôt (type de pièce, date, vérifiée ou non), ou
+          le fait qu'une pièce facultative vous manque.
         </p>
       </LegalSection>
 
@@ -90,6 +92,12 @@ export default function PolitiqueConfidentialite() {
             Vendre et décompter les crédits d'ateliers :{" "}
             <strong>exécution du contrat de vente</strong>, puis{" "}
             <strong>obligation légale</strong> (comptabilité).
+          </li>
+          <li>
+            Préparer l'embauche des jeunes par {ORGANIZATION_NAME} (lieu de
+            naissance, pièces justificatives, déclaration préalable à
+            l'embauche) : <strong>mesures précontractuelles</strong> et{" "}
+            <strong>obligation légale</strong> de l'employeur.
           </li>
           <li>
             Valider les inscriptions, vérifier les pièces justificatives des
@@ -209,9 +217,11 @@ export default function PolitiqueConfidentialite() {
             nom, sont gardées ensuite.
           </li>
           <li>
-            Pièces justificatives des jeunes : tant que le compte existe. À la
-            suppression du compte, l'équipe de {ORGANIZATION_NAME} les efface de
-            son espace de stockage.
+            Pièces justificatives des jeunes : jusqu'à leur vérification. Une
+            fois la pièce vérifiée, l'équipe de {ORGANIZATION_NAME} l'efface de
+            son espace de stockage ; seul le dossier du salarié, tenu par le
+            service paie, garde ce que la loi impose à l'employeur. À la
+            suppression du compte, ce qui reste est effacé aussi.
           </li>
           <li>Cookie de connexion : 7 jours.</li>
         </ul>

@@ -44,6 +44,55 @@ travail de mineurs ; un téléchargement par un admin connecté est plus sûr.
 **Limite.** Une rencontre corrigée (« N'a pas eu lieu ») **après** l'envoi du
 fichier ne corrige pas la paie déjà faite : l'équipe prévient le gestionnaire
 de paie à la main (la ligne disparaît si on re-télécharge le mois).
+## 2026-12-09 — Pièces des jeunes : liste de la paie, « Je n'ai pas cette pièce », lieu de naissance
+
+**Contexte.** La gestionnaire de paie de FEVES a fixé ce qu'il lui faut pour
+embaucher les jeunes (CDD, 16 ans et plus, tous sous contrat) : pièce
+d'identité du jeune, n° de sécurité sociale, et pour les mineurs la pièce
+d'identité du responsable légal et l'autorisation parentale. Les dates de
+contrat restent chez la RH : Lyannaj ne les demande pas.
+
+**Choix.**
+- Liste dans `shared/pieces.ts` : identité (CNI non obligatoire : passeport,
+  permis, titre de séjour ; à défaut certificat de scolarité avec photo
+  signé), carte Vitale (ou attestation de droits), identité du responsable
+  légal et autorisation parentale (mineurs), certificat de scolarité et
+  assurance RC gardés en facultatif (pas tranché par FEVES).
+- N° de sécu : une **photo de la carte Vitale** déposée dans le Drive, jamais
+  un numéro tapé et stocké en base (donnée très sensible, rien de plus à
+  protéger chez nous). La carte Vitale n'est pas une pièce d'identité : elle
+  n'est pas proposée comme telle. Sans carte, pas le n° du parent : chaque
+  enfant a son propre NIR, il figure sur l'attestation de droits du parent.
+- « Je n'ai pas cette pièce » : case pour les seules pièces `optional`,
+  table `JuniorPieceWaiver` (une ligne par jeune et par pièce), avis aux
+  admins, effacée si le jeune dépose finalement la pièce. Refusée si un dépôt
+  attend ou est vérifié. Ne compte pas dans le badge « à vérifier ».
+- Lieu de naissance : colonne `User.birthPlace`, obligatoire à l'inscription
+  d'un jeune (la DPAE exige la commune de naissance, C. trav. R1221-1, que ni
+  la carte Vitale ni le certificat de scolarité ne donnent). Retiré des
+  profils publics (`sanitizeUserPublic`, liste noire). Visible de l'admin.
+- Autorisation parentale : page publique `/autorisation-parentale`, à
+  imprimer ou enregistrer en PDF (bouton du navigateur), plutôt qu'un PDF
+  figé : le texte reste dans le code avec l'adresse de `shared/branding.ts`.
+  Texte à faire valider par la RH.
+- Bouton fixe « Nous contacter » (e-mail) sur l'inscription, la validation
+  (aidant, professeur) et « Mes pièces » : un parent sans pièce d'identité,
+  par exemple, n'a pas d'autre solution prévue.
+
+- Fluidité (rien ne disait au jeune de déposer) : l'e-mail « compte ouvert »
+  d'un jeune porte « Déposer mes pièces » + notification « Déposez vos
+  pièces » s'il n'a rien déposé ; carte « Pièces à déposer » sur son tableau
+  de bord ; « Dossier complet » au jeune et aux admins quand la dernière pièce
+  est vérifiée ou déclarée absente (calcul partagé `dossierComplete`).
+- Lien d'e-mail ouvert sans être connecté : `/login?next=…` ramène sur la
+  page demandée (avant : toujours l'accueil). `shared/safe-redirect.ts`
+  n'accepte qu'un chemin du site (pas d'adresse externe ni « //site »).
+
+**Écarté.** Case « même n° que le responsable légal » (faux : le NIR du
+jeune est le sien) ; saisie du n° de sécu ; dates de contrat dans Lyannaj.
+
+**Migration.** `20261209120000_pieces_paie` (colonne + table, aucune donnée
+touchée), `down.sql` fourni. À appliquer sur Neon après merge.
 
 ## 2026-12-08 — E-mail pour toute action qui attend quelqu'un, et tests navigateur
 
