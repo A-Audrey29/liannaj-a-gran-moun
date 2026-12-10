@@ -56,6 +56,7 @@ export interface User {
   role: Role;
   status: UserStatus;
   birthDate: string | null;
+  birthPlace: string | null;
   phone: string | null;
   address: string | null;
   city: string | null;
@@ -220,6 +221,7 @@ export const insertUserBaseSchema = z.object({
   lastName: z.string().trim().min(1, "Nom requis").max(NAME_MAX, NAME_TOO_LONG),
   role: z.enum(["SENIOR", "JUNIOR"]),
   birthDate: birthDateField,
+  birthPlace: optionalString,
   phone: optionalString,
   address: optionalString,
   city: optionalString,
@@ -300,12 +302,16 @@ export function requireValidatorContact(
 export const juniorHasBirthDate = (data: { role: string; birthDate?: string }) =>
   data.role !== "JUNIOR" || (!!data.birthDate && !Number.isNaN(new Date(data.birthDate).getTime()));
 export const JUNIOR_BIRTHDATE_ERROR = { message: "Date de naissance requise pour un jeune", path: ["birthDate"] };
+/** Un jeune doit donner son lieu de naissance : la déclaration d'embauche l'exige (C. trav. R1221-1). */
+export const juniorHasBirthPlace = (data: { role: string; birthPlace?: string }) =>
+  data.role !== "JUNIOR" || !!data.birthPlace?.trim();
+export const JUNIOR_BIRTHPLACE_ERROR = { message: "Lieu de naissance requis pour un jeune", path: ["birthPlace"] };
 /** A junior must be at least JUNIOR_MIN_AGE (the format itself is checked by birthDateField). */
 export const juniorOldEnough = (data: { role: string; birthDate?: string }) =>
   data.role !== "JUNIOR" || !data.birthDate || !/^\d{4}-\d{2}-\d{2}$/.test(data.birthDate) || ageOn(data.birthDate, new Date()) >= JUNIOR_MIN_AGE;
 export const JUNIOR_AGE_ERROR = { message: `Il faut avoir au moins ${JUNIOR_MIN_AGE} ans pour s'inscrire comme jeune`, path: ["birthDate"] };
 
-export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(juniorOldEnough, JUNIOR_AGE_ERROR).refine(
+export const insertUserSchema = insertUserBaseSchema.superRefine(requireValidatorContact).superRefine(requireTermsAccepted).refine(juniorHasBirthDate, JUNIOR_BIRTHDATE_ERROR).refine(juniorHasBirthPlace, JUNIOR_BIRTHPLACE_ERROR).refine(juniorOldEnough, JUNIOR_AGE_ERROR).refine(
   (data) => data.email.toLowerCase().trim() !== data.validatorEmail.toLowerCase().trim(),
   { message: "Le validateur ne peut pas être vous-même", path: ["validatorEmail"] }
 ).refine(
@@ -476,6 +482,7 @@ export type UpdateUserCategoriesInput = z.infer<typeof updateUserCategoriesSchem
 export const updateProfileSchema = z.object({
   firstName: z.string().trim().min(1, "Prénom requis").max(NAME_MAX, NAME_TOO_LONG).optional(),
   lastName: z.string().trim().min(1, "Nom requis").max(NAME_MAX, NAME_TOO_LONG).optional(),
+  birthPlace: optionalString,
   phone: optionalString,
   address: optionalString,
   city: optionalString,

@@ -170,7 +170,7 @@ export default function AdminPiecesTab() {
 
       {juniors.length === 0 ? (
         <p className="text-muted-foreground text-center py-12" data-testid="text-no-pieces">
-          Aucun jeune n'a encore déposé de pièce.
+          Aucun jeune n'a encore déposé de pièce ni déclaré de pièce absente.
         </p>
       ) : (
         <div className="space-y-3">
@@ -208,6 +208,9 @@ export default function AdminPiecesTab() {
                       </button>
                     </CollapsibleTrigger>
                     <CollapsibleContent className="space-y-3 pt-3">
+                      <p className="text-sm" data-testid={`text-birthplace-${j.userId}`}>
+                        Lieu de naissance : {j.birthPlace || <span className="text-muted-foreground">non renseigné</span>}
+                      </p>
                       {j.folderUrl && (
                         <Button asChild variant="outline" className="min-h-[44px]">
                           <a href={driveLink(j.folderUrl)} target="_blank" rel="noopener noreferrer" data-testid={`link-folder-${j.userId}`}>
@@ -262,6 +265,18 @@ export default function AdminPiecesTab() {
                           </li>
                         ))}
                       </ul>
+                      {j.waived.length > 0 && (
+                        <div className="rounded-md bg-muted p-3 text-sm" data-testid={`waived-pieces-${j.userId}`}>
+                          <p className="font-medium">Le jeune déclare ne pas avoir :</p>
+                          <ul className="mt-1 list-disc pl-5">
+                            {j.waived.map((w) => (
+                              <li key={w.type}>
+                                {w.label} <span className="text-xs text-muted-foreground">(le {fmtPieceDate(w.declaredAt)})</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                     </CollapsibleContent>
                   </CardContent>
                 </Collapsible>

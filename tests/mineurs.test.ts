@@ -185,7 +185,15 @@ describe("inscription d'un jeune", () => {
     expect(await prisma.user.count()).toBe(0);
   });
   it("accepte un jeune avec date de naissance", async () => {
-    const res = await (await anonymousAgent()).post("/api/auth/register").send({ ...base, birthDate: "2009-03-02" });
+    const res = await (await anonymousAgent()).post("/api/auth/register").send({ ...base, birthDate: "2009-03-02", birthPlace: "Le Moule" });
     expect(res.status).toBe(201);
+    // Lieu de naissance enregistré : la RH en a besoin pour la déclaration d'embauche.
+    expect((await prisma.user.findFirstOrThrow({ where: { role: "JUNIOR" } })).birthPlace).toBe("Le Moule");
+  });
+  it("refuse un jeune sans lieu de naissance", async () => {
+    const res = await (await anonymousAgent()).post("/api/auth/register").send({ ...base, birthDate: "2009-03-02" });
+    expect(res.status).toBe(400);
+    expect(res.body.errors.birthPlace).toBeDefined();
+    expect(await prisma.user.count()).toBe(0);
   });
 });

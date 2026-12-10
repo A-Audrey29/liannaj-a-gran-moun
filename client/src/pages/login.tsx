@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { TEST_ROLE_LABELS, type TestAccount } from "@shared/test-accounts";
 import { useLocation, Link } from "wouter";
 import { loginSchema, type LoginInput } from "@shared/schema";
+import { safeNextPath } from "@shared/safe-redirect";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -47,7 +48,10 @@ export default function LoginPage() {
     onSuccess: (data: any) => {
       queryClient.setQueryData(["/api/auth/me"], { user: data.user });
       const role = data?.user?.role;
+      // Arrivé par le lien d'un e-mail : retour sur la page demandée (chemin du site seulement).
+      const next = safeNextPath(new URLSearchParams(window.location.search).get("next"));
       setLocation(
+        next ? next :
         role === "ADMIN" ? "/admin" :
         role === "REFERENT_SENIOR" ? "/espace-referent" :
         role === "TEACHER" ? "/espace-professeur" :

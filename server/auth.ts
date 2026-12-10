@@ -32,6 +32,7 @@ declare global {
       role: string;
       status: string;
       birthDate: Date | null;
+      birthPlace: string | null;
       phone: string | null;
       address: string | null;
       city: string | null;
@@ -61,6 +62,7 @@ export function mapUserToSession(user: any): Express.User {
     role: user.role,
     status: user.status,
     birthDate: user.birthDate,
+    birthPlace: user.birthPlace ?? null,
     phone: user.phone,
     address: user.address,
     city: user.city,

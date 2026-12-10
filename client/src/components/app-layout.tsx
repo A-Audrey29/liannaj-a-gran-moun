@@ -74,7 +74,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       >
         Aller au contenu
       </a>
-      <header className="sticky top-0 z-50 bg-white border-b border-border/50">
+      <header className="sticky top-0 z-50 bg-white border-b border-border/50 print:hidden">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
           <Link href="/" className="inline-flex min-h-11 items-center" data-testid="link-home-logo">
             <span className="font-serif font-bold tracking-tight text-primary text-xl md:text-2xl">{PLATFORM_TAGLINE}</span>
@@ -178,11 +178,11 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       </header>
 
       <main id="main-content" tabIndex={-1} className="flex-1 focus:outline-none">
-        <EmailVerificationBanner />
+        <div className="print:hidden"><EmailVerificationBanner /></div>
         {children}
       </main>
 
-      <footer className="bg-white border-t border-border/50 mt-auto">
+      <footer className="bg-white border-t border-border/50 mt-auto print:hidden">
         <div className="max-w-6xl mx-auto px-4 py-8">
           <div className="flex flex-col md:flex-row justify-between gap-6">
             <div>

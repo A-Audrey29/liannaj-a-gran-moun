@@ -5,6 +5,7 @@
  *
  *   GET    /api/documents                         jeune : ses pièces et leur état
  *   POST   /api/documents                         jeune : dépôt (multipart : type + file)
+ *   PUT    /api/documents/waivers/:type           jeune : « Je n'ai pas cette pièce » (pièce facultative)
  *   GET    /api/admin/documents                   admin : onglet « Pièces »
  *   GET    /api/admin/documents/count             admin : badge de l'onglet (à vérifier + dossiers à effacer)
  *   POST   /api/admin/documents/:id/review        admin : vérifiée / à redéposer
@@ -25,6 +26,7 @@ import {
   forgetDeletedFolder,
   myPieces,
   reviewPiece,
+  setPieceWaiver,
   PieceRejectedError,
 } from "./lib/junior-documents";
 
@@ -59,6 +61,7 @@ const depositLimiter = rateLimit({
 });
 
 const depositSchema = z.object({ type: z.string().min(1).max(50) });
+const waiverSchema = z.object({ waived: z.boolean() });
 
 const reviewSchema = z.discriminatedUnion("status", [
   z.object({ status: z.literal("VERIFIED") }),
@@ -125,6 +128,26 @@ export function registerDocumentRoutes(app: Express): void {
       }
       console.error("[PIECES] Dépôt:", err);
       res.status(500).json({ message: "Le dépôt n'a pas abouti. Réessayez dans quelques minutes." });
+    }
+  });
+
+  // « Je n'ai pas cette pièce » (waived: true) ou retour en arrière (false).
+  // Pas besoin du Drive : rien n'y est envoyé.
+  app.put("/api/documents/waivers/:type", requireAuth, requireJunior, async (req, res) => {
+    try {
+      const parsed = waiverSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "Données invalides" });
+      const user = await prisma.user.findUnique({
+        where: { id: req.user!.id },
+        select: { id: true, firstName: true, lastName: true, birthDate: true },
+      });
+      if (!user) return res.status(404).json({ message: "Utilisateur non trouvé" });
+      await setPieceWaiver(user, param(req, "type"), parsed.data.waived);
+      res.json(await myPieces(user));
+    } catch (err) {
+      if (err instanceof PieceRejectedError) return res.status(400).json({ message: err.message });
+      console.error("[PIECES] Pièce absente:", err);
+      res.status(500).json({ message: "Erreur lors de l'enregistrement" });
     }
   });
 
