@@ -195,6 +195,11 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   `notifyMeetingUsers(..., email)` ou `notifyAdmins(..., { about })`. Table
   action → destinataires : `tests/emails-notifications.test.ts`. Les messages
   du chat restent en push seulement.
+- **Heures des jeunes (paie)** : les jeunes sont salariés, une rencontre
+  clôturée = heures payées. Onglet admin « Heures (paie) », export CSV manuel
+  à partir du 1er ; les rencontres pas encore clôturées (clôture auto à 48 h)
+  sont listées en alerte, non comptées. Ne compter que `COMPLETED_STATUSES`,
+  par mois de Guadeloupe (`shared/paie.ts`). Détail dans `docs/decisions.md`.
 - **Pièces des jeunes** (liste de la paie FEVES, 2026-12-09) : source unique
   `shared/pieces.ts`, fichiers dans le Drive de FEVES, jamais en base.
   N° de sécu = photo de la carte Vitale, **jamais un numéro saisi ni stocké** ;

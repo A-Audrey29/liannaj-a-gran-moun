@@ -48,6 +48,7 @@ import {
   Link2,
   Shield,
   CreditCard,
+  Timer,
   CheckCircle,
   XCircle,
   Trash2,
@@ -82,6 +83,7 @@ import { creditOwnerId, type CreditBalanceResponse } from "@shared/credits";
 import { CREDIT_OFFERS } from "@shared/credit-offers";
 import MessagerieAdminTab from "@/components/admin-messages-tab";
 import SatisfactionTab from "@/components/admin-satisfaction-tab";
+import PaieTab from "@/components/admin-paie-tab";
 import InactivityTab, { INACTIVE_ACCOUNTS_KEY } from "@/components/admin-inactivity-tab";
 import AdminPiecesTab, { ADMIN_PIECES_COUNT_KEY } from "@/components/admin-pieces-tab";
 import CreditAdjustmentPanel from "@/components/admin-credit-adjustment";
@@ -101,6 +103,7 @@ const ADMIN_TABS = [
   { id: "cadrage", label: "Cadrage", icon: Shield },
   { id: "messagerie", label: "Messagerie", icon: MessageSquare },
   { id: "paiements", label: "Paiements", icon: CreditCard },
+  { id: "paie", label: "Heures (paie)", icon: Timer },
   { id: "signalements", label: "Signalements", icon: Flag },
   { id: "satisfaction", label: "Satisfaction", icon: ThumbsUp },
   { id: "pieces", label: "Pièces", icon: FileCheck },
@@ -2319,6 +2322,7 @@ export default function Admin() {
       {activeTab === "cadrage" && <CadrageTab />}
       {activeTab === "messagerie" && <MessagerieAdminTab />}
       {activeTab === "paiements" && <PaiementsTab />}
+      {activeTab === "paie" && <PaieTab />}
       {activeTab === "signalements" && <SignalementsTab />}
       {activeTab === "satisfaction" && <SatisfactionTab />}
       {activeTab === "pieces" && <AdminPiecesTab />}

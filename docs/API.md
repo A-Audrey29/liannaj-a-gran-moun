@@ -304,6 +304,24 @@ Résultats pour l'onglet admin « Satisfaction ».
   ```
 - **Notes** : `nps` vaut `null` s'il n'y a aucune réponse. Les noms sont destinés au suivi interne ; l'export CSV côté client ne les inclut pas.
 
+### `GET /api/admin/payroll-hours`
+Heures des jeunes pour la paie (onglet admin « Heures (paie) »).
+- **Auth** : Admin
+- **Query** : `month` (obligatoire, `YYYY-MM`, mois de Guadeloupe)
+- **Réponse 200** : `PayrollReport` (`shared/paie.ts`)
+  ```json
+  {
+    "month": "2026-11",
+    "juniors": [{ "juniorId": "", "juniorName": "", "totalMinutes": 90,
+                  "meetings": [{ "id": "", "scheduledDate": "ISO", "durationMinutes": 60,
+                                 "tasks": ["Atelier de cuisine"], "seniorName": "" }] }],
+    "notClosed": [{ "id": "", "scheduledDate": "ISO", "durationMinutes": 60,
+                    "juniorName": "", "seniorName": "" }]
+  }
+  ```
+- **Réponse 400** : `{ message: "Paramètres invalides", errors: { month: string[] } }`
+- **Notes** : seules les rencontres clôturées comptent (`COMPLETED`, `COMPLETED_PENDING_FEEDBACK`). `notClosed` = rencontres du mois terminées mais encore `CONFIRMED` (non comptées), ordre chronologique. Le CSV est construit côté client.
+
 ---
 
 ## Messagerie
