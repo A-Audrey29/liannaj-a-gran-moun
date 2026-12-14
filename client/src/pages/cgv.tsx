@@ -73,10 +73,10 @@ export default function CGV() {
 
       <LegalSection title="Utilisation des crédits">
         <p>
-          Un crédit est décompté seulement quand l'atelier a eu lieu, pas quand
-          il est demandé. La première rencontre avec chaque nouveau jeune est
-          offerte si elle dure {FREE_FIRST_MEETING_MAX_MINUTES} minutes ou
-          moins. Les crédits n'ont pas de date d'expiration. Ils sont
+          Un crédit correspond à un atelier d'une heure. Il est décompté
+          seulement quand l'atelier a eu lieu, pas quand il est demandé. La
+          première rencontre avec chaque nouveau jeune est offerte : elle dure{" "}
+          {FREE_FIRST_MEETING_MAX_MINUTES} minutes. Les crédits n'ont pas de date d'expiration. Ils sont
           personnels : ils ne peuvent être ni revendus ni transférés à un autre
           compte.
         </p>

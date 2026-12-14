@@ -27,7 +27,7 @@ import AvailabilityWeekPicker, { type FreeSlot } from "@/components/availability
 import { fmtTime, fmtTimeRange, fmtDayLong, fmtDayShort } from "@/lib/availability-format";
 import { fmtDayLongMonth } from "@shared/dates";
 import { ATELIERS } from "@shared/ateliers";
-import { insufficientCreditsNotice, FREE_FIRST_MEETING_MAX_MINUTES, MAX_WORKSHOP_MINUTES, defaultDurationMinutes } from "@shared/credits";
+import { insufficientCreditsNotice, FREE_FIRST_MEETING_MAX_MINUTES, WORKSHOP_MINUTES, workshopMinutes } from "@shared/credits";
 
 // The other side comes as a counterpart profile (no e-mail nor date of birth); isMinor replaces it.
 type RelationDetail = Relation & { senior: UserType; junior: UserType & { isMinor?: boolean }; interventions: Intervention[] };
@@ -223,6 +223,7 @@ export default function RelationDetail() {
           juniorIsMinor={relation.junior.isMinor}
           interventions={relation.interventions}
           onPickSlot={canPropose || canProposeFirst ? setPickedSlot : null}
+          minSlotMinutes={canProposeFirst ? FREE_FIRST_MEETING_MAX_MINUTES : WORKSHOP_MINUTES}
         />
       )}
 
@@ -377,12 +378,12 @@ function InterventionCard({ intervention, relation, user }: { intervention: Inte
 
 /**
  * Génère les heures de départ possibles dans un créneau, pas de 15 min,
- * en laissant au moins 30 min (durée mini serveur) avant la fin.
+ * en laissant la durée de l'atelier (1 h, ou 30 min si offert) avant la fin.
  */
-function startTimeOptions(slot: FreeSlot, from?: Date): { value: string; label: string }[] {
+function startTimeOptions(slot: FreeSlot, durationMinutes: number, from?: Date): { value: string; label: string }[] {
   const options: { value: string; label: string }[] = [];
   let cursor = new Date(from && from > slot.startAt ? from : slot.startAt);
-  const latest = new Date(slot.endAt.getTime() - 30 * 60_000);
+  const latest = new Date(slot.endAt.getTime() - durationMinutes * 60_000);
   while (cursor <= latest) {
     options.push({ value: cursor.toISOString(), label: fmtTime(cursor) });
     cursor = new Date(cursor.getTime() + 15 * 60_000);
@@ -395,10 +396,10 @@ function startTimeOptions(slot: FreeSlot, from?: Date): { value: string; label: 
  *
  * Il n'y a volontairement pas de saisie libre de date : le serveur refuse tout
  * créneau hors disponibilités, donc laisser saisir n'importe quoi ne produirait
- * que des 400. L'heure de départ et la durée restent ajustables dans les
- * bornes du créneau.
+ * que des 400. Seule l'heure de départ est ajustable dans le créneau.
  *
- * Un atelier dure 1 h maximum. Après l'envoi, « Demander un autre atelier »
+ * 1 atelier = 1 h = 1 service = 1 crédit (shared/credits.ts) ; seule la
+ * première rencontre peut être offerte, en 30 min. Après l'envoi, « Demander un autre atelier »
  * enchaîne une nouvelle demande juste après la précédente si le créneau le
  * permet ; sinon on referme pour choisir un autre créneau dans la grille.
  */
@@ -423,7 +424,9 @@ function NewInterventionDialog({
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const [startTime, setStartTime] = useState("");
-  const [duration, setDuration] = useState(String(defaultDurationMinutes(isFirst)));
+  // 1re rencontre : offerte (30 min) ou atelier d'1 h à 1 crédit. Sinon toujours 1 h.
+  const [offered, setOffered] = useState(true);
+  const duration = isFirst ? workshopMinutes(offered) : WORKSHOP_MINUTES;
   const [location, setLocation] = useState("");
   const [tasks, setTasks] = useState<string[]>([]);
   // Après une demande envoyée : fin de l'atelier demandé (écran de succès), et
@@ -437,43 +440,36 @@ function NewInterventionDialog({
   } | null>(null);
   const [nextFrom, setNextFrom] = useState<Date | null>(null);
 
+  // Un seul atelier par demande : toucher un autre atelier remplace le choix.
   function toggleTask(task: string) {
-    setTasks((prev) => prev.includes(task) ? prev.filter((t) => t !== task) : [...prev, task]);
+    setTasks((prev) => (prev.includes(task) ? [] : [task]));
   }
 
-  const startOptions = slot ? startTimeOptions(slot, nextFrom ?? undefined) : [];
+  const startOptions = slot ? startTimeOptions(slot, duration, nextFrom ?? undefined) : [];
   const chosenStart = startTime ? new Date(startTime) : slot?.startAt || null;
-
-  const remainingMinutes = chosenStart && slot
-    ? Math.floor((slot.endAt.getTime() - chosenStart.getTime()) / 60_000)
-    : 0;
-  // Bornes serveur : min 30, max 1 h (insertInterventionSchema).
-  const maxDuration = Math.min(remainingMinutes, MAX_WORKSHOP_MINUTES);
 
   // À chaque nouveau créneau, repartir du début du créneau et d'une durée qui tient dedans.
   useEffect(() => {
     if (slot) {
-      const slotMinutes = Math.floor((slot.endAt.getTime() - slot.startAt.getTime()) / 60_000);
       setStartTime(slot.startAt.toISOString());
       setRequested(null);
       setNextFrom(null);
-      // First meeting: default to the free duration, a longer one costs a credit.
-      setDuration(String(defaultDurationMinutes(isFirst, slotMinutes)));
+      setOffered(true);
     }
   }, [slot]);
 
-  // Si l'heure choisie réduit la durée max en dessous de la durée saisie, la recadrer.
+  // Changer la durée (offerte / 1 h) peut rendre l'heure choisie trop tardive : repartir du début.
   useEffect(() => {
-    if (duration && parseInt(duration) > maxDuration && maxDuration >= 30) {
-      setDuration(String(maxDuration));
+    if (slot && !startOptions.some((o) => o.value === startTime)) {
+      setStartTime(startOptions[0]?.value ?? slot.startAt.toISOString());
     }
-  }, [maxDuration]);
+  }, [offered]);
 
   const createMutation = useMutation({
     mutationFn: async () => {
       const payload = {
         scheduledDate: chosenStart!.toISOString(),
-        durationMinutes: parseInt(duration),
+        durationMinutes: duration,
         location: location || undefined,
         tasks,
       };
@@ -495,7 +491,7 @@ function NewInterventionDialog({
       const start = chosenStart!;
       setRequested({
         start,
-        end: new Date(start.getTime() + parseInt(duration) * 60_000),
+        end: new Date(start.getTime() + duration * 60_000),
         location,
         tasks,
         isFree: created?.isFree === true,
@@ -530,7 +526,7 @@ function NewInterventionDialog({
   });
 
   function resetAndClose() {
-    setDuration(String(defaultDurationMinutes(isFirst)));
+    setOffered(true);
     setLocation("");
     setTasks([]);
     setRequested(null);
@@ -545,11 +541,10 @@ function NewInterventionDialog({
 
   function requestAnother() {
     if (!requested) return;
-    if (minutesAfterRequested >= 30) {
+    if (minutesAfterRequested >= WORKSHOP_MINUTES) {
       // Enchaîner juste après, même lieu ; prestations à choisir à nouveau.
       setNextFrom(requested.end);
       setStartTime(requested.end.toISOString());
-      setDuration(String(Math.min(MAX_WORKSHOP_MINUTES, minutesAfterRequested)));
       setTasks([]);
       setRequested(null);
       return;
@@ -557,10 +552,6 @@ function NewInterventionDialog({
     toast({ title: "Choisissez un autre créneau", description: "Touchez un créneau libre dans le calendrier pour le prochain atelier." });
     resetAndClose();
   }
-
-  const durationNum = parseInt(duration) || 0;
-  const tooLong = durationNum > maxDuration;
-  const tooShort = durationNum < 30;
 
   return (
     <Dialog open={slot !== null} onOpenChange={(o) => !o && resetAndClose()}>
@@ -581,7 +572,7 @@ function NewInterventionDialog({
             </p>
             {(requested.tasks.length > 0 || requested.location) && (
               <ul className="text-sm space-y-1">
-                {requested.tasks.length > 0 && <li>Prestation : {requested.tasks.join(", ")}</li>}
+                {requested.tasks.length > 0 && <li>Atelier : {requested.tasks.join(", ")}</li>}
                 {requested.location && <li>Lieu : {requested.location}</li>}
               </ul>
             )}
@@ -602,7 +593,7 @@ function NewInterventionDialog({
               {requested.isFree
                 ? "Cet atelier est offert : il n'utilise pas de crédit."
                 : "Un crédit est mis de côté pour cet atelier. Il n'est décompté qu'une fois l'atelier fait, et il est rendu si l'atelier est refusé ou annulé."}{" "}
-              Un atelier dure 1 h au plus : pour plus de temps, demandez un autre atelier.
+              Un atelier dure {requested.isFree ? "30 minutes" : "1 h"} et porte un seul atelier : pour plus de temps, demandez un autre atelier.
             </p>
           </div>
         )}
@@ -631,30 +622,36 @@ function NewInterventionDialog({
                 </SelectContent>
               </Select>
             </div>
-            <div>
-              <Label>Durée (minutes)</Label>
-              <Input
-                type="number"
-                value={duration}
-                onChange={(e) => setDuration(e.target.value)}
-                min="30"
-                max={maxDuration}
-                step="15"
-                data-testid="input-intervention-duration"
-              />
-              <p className={`text-xs mt-1 ${tooLong || tooShort ? "text-destructive" : "text-muted-foreground"}`}>
-                {tooShort
-                  ? "Minimum 30 minutes."
-                  : tooLong
-                  ? `Ce créneau ne dure que ${maxDuration} minutes.`
-                  : `Jusqu'à ${maxDuration} minutes disponibles.`}
+            {isFirst ? (
+              <div>
+                <Label>Rencontre</Label>
+                <div className="flex flex-wrap gap-2 mt-2" role="group" aria-label="Type de première rencontre">
+                  {[
+                    { value: true, label: `Offerte, ${FREE_FIRST_MEETING_MAX_MINUTES} min`, testid: "duration-offered" },
+                    { value: false, label: "Atelier d'1 h, 1 crédit", testid: "duration-hour" },
+                  ].map((opt) => (
+                    <button
+                      key={opt.testid}
+                      type="button"
+                      aria-pressed={offered === opt.value}
+                      onClick={() => setOffered(opt.value)}
+                      className={`px-3 py-1.5 min-h-11 rounded-full text-sm border transition-colors ${
+                        offered === opt.value
+                          ? "bg-primary text-white border-primary"
+                          : "bg-white text-muted-foreground border-border hover:bg-muted"
+                      }`}
+                      data-testid={`button-${opt.testid}`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground" data-testid="text-atelier-duration">
+                Un atelier dure 1 h. Il utilise 1 crédit.
               </p>
-              {isFirst && (
-                <p className="text-xs text-muted-foreground mt-1" data-testid="text-free-first-meeting">
-                  Offerte jusqu'à {FREE_FIRST_MEETING_MAX_MINUTES} minutes. Au-delà, elle utilise un atelier du senior.
-                </p>
-              )}
-            </div>
+            )}
             <div>
               <Label>Lieu</Label>
               <Input
@@ -665,8 +662,9 @@ function NewInterventionDialog({
               />
             </div>
             <div>
-              <Label>Prestation</Label>
-              <div className="flex flex-wrap gap-2 mt-2">
+              <Label>Atelier <span className="text-destructive">*</span></Label>
+              <p className="text-xs text-muted-foreground">Un seul atelier par demande.</p>
+              <div className="flex flex-wrap gap-2 mt-2" role="group" aria-label="Atelier">
                 {ATELIERS.map((task) => {
                   const selected = tasks.includes(task);
                   return (
@@ -674,7 +672,8 @@ function NewInterventionDialog({
                       key={task}
                       type="button"
                       onClick={() => toggleTask(task)}
-                      className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
+                      aria-pressed={selected}
+                      className={`px-3 py-1.5 min-h-11 rounded-full text-sm border transition-colors ${
                         selected
                           ? "bg-primary text-white border-primary"
                           : "bg-white text-muted-foreground border-border hover:bg-muted"
@@ -711,7 +710,7 @@ function NewInterventionDialog({
         <DialogFooter>
           <Button
             onClick={() => createMutation.mutate()}
-            disabled={createMutation.isPending || tooLong || tooShort}
+            disabled={createMutation.isPending || tasks.length !== 1}
             className="bg-primary hover:bg-primary/90 text-white"
             data-testid="button-submit-intervention"
           >

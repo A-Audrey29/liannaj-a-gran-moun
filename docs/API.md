@@ -221,7 +221,7 @@ Ferme la relation → statut `CLOSED`.
 ### `POST /api/relations/:relationId/interventions`
 Crée une nouvelle rencontre.
 - **Auth** : Oui
-- **Body** : `{ scheduledDate: string (ISO), durationMinutes?: number, location?: string, tasks?: string[] }`
+- **Body** : `{ scheduledDate: string (ISO), durationMinutes?: 60 | 30 (défaut 60), location?: string, tasks: [atelier] }` — `tasks` = exactement 1 atelier de `shared/ateliers.ts`. 30 min seulement pour la 1re rencontre offerte (une par relation). Autre durée ou autre nombre d'ateliers : 400 avec `errors.durationMinutes` / `errors.tasks`.
 - **Réponse 201** : `Intervention`
 - **Règles** :
   - Si relation `PENDING_FIRST_MEETING` : Admin uniquement

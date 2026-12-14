@@ -234,7 +234,7 @@ export default function Landing() {
         {/* Names and prices come from CREDIT_OFFERS only, never hard-coded. */}
         <div className="max-w-4xl mx-auto px-4">
           <h2 className="text-2xl md:text-4xl font-bold text-primary mb-2 text-center" data-testid="text-section-tarifs">TARIFS</h2>
-          <p className="text-lg md:text-xl font-semibold text-foreground mb-8 text-center">1 crédit = 1 atelier avec un jeune</p>
+          <p className="text-lg md:text-xl font-semibold text-foreground mb-8 text-center">1 crédit = 1 atelier d'1 heure avec un jeune</p>
           <ul className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
             {CREDIT_OFFERS.map((offer) => (
               <li
@@ -254,7 +254,7 @@ export default function Landing() {
             ))}
           </ul>
           <ul className="max-w-md mx-auto space-y-2 text-lg text-foreground mb-8">
-            <li>✓ Première rencontre offerte (30 minutes ou moins)</li>
+            <li>✓ Première rencontre offerte (30 minutes)</li>
             <li>✓ Sans abonnement</li>
             <li>✓ L'aidant peut payer pour son proche</li>
             <li>✓ Gratuit pour les jeunes</li>

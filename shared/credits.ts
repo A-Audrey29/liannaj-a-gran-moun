@@ -99,30 +99,29 @@ export interface CheckoutStatusResponse {
 }
 
 /**
- * Longest meeting that can still be the free first meeting of a relation
- * (decision 2026-10-12). Shared so the form defaults to a free duration.
+ * 1 atelier = 1 crédit = 1 h = 1 service (décision du 2026-12-14). Une demande
+ * dure exactement WORKSHOP_MINUTES et porte un seul atelier ; pour plus de
+ * temps, on enchaîne une autre demande (« Demander un autre atelier »), donc
+ * chaque heure est acceptée, décomptée, clôturée et payée au jeune à part.
+ */
+export const WORKSHOP_MINUTES = 60;
+
+/**
+ * Seule exception : la première rencontre offerte d'une relation (décision du
+ * 2026-10-12) dure 30 minutes, porte un seul atelier et n'utilise pas de
+ * crédit. Une première rencontre d'1 h est un atelier comme un autre (1 crédit).
  */
 export const FREE_FIRST_MEETING_MAX_MINUTES = 30;
 
-/**
- * Length of a workshop when nobody chose one (decision 2026-10-20): form
- * default and server default. The free first meeting keeps its own 30 minutes.
- */
-export const DEFAULT_WORKSHOP_MINUTES = 60;
+export const WORKSHOP_DURATION_MESSAGE =
+  "Un atelier dure 1 h. Seule la première rencontre offerte dure 30 minutes.";
 
-/**
- * Longest request (decision 2026-11-30): 1 workshop = 1 hour = 1 credit.
- * Someone who wants more books another workshop ("Demander un autre atelier"),
- * so each hour is accepted, debited and closed on its own.
- */
-export const MAX_WORKSHOP_MINUTES = 60;
+/** Durée valide d'une demande : 1 h, ou 30 min si elle est la rencontre offerte. */
+export function isValidWorkshopMinutes(minutes: number, free: boolean): boolean {
+  return minutes === WORKSHOP_MINUTES || (free && minutes === FREE_FIRST_MEETING_MAX_MINUTES);
+}
 
-/**
- * Length the request form starts with: the free duration for a first meeting,
- * otherwise the default workshop, never longer than the chosen slot (or the
- * 1 h server maximum).
- */
-export function defaultDurationMinutes(isFirst: boolean, slotMinutes?: number): number {
-  const base = isFirst ? FREE_FIRST_MEETING_MAX_MINUTES : DEFAULT_WORKSHOP_MINUTES;
-  return slotMinutes === undefined ? base : Math.min(base, slotMinutes, MAX_WORKSHOP_MINUTES);
+/** Durée d'une demande : 30 min si offerte, 1 h sinon. */
+export function workshopMinutes(offered: boolean): number {
+  return offered ? FREE_FIRST_MEETING_MAX_MINUTES : WORKSHOP_MINUTES;
 }

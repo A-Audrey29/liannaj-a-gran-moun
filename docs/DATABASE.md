@@ -236,10 +236,10 @@ Rencontre planifiée dans le cadre d'une Relation.
 | `id` | String | Identifiant unique |
 | `relationId` | String | Relation concernée |
 | `scheduledDate` | DateTime | Date et heure prévue |
-| `durationMinutes` | Int | Durée en minutes (défaut : 120) |
+| `durationMinutes` | Int | Durée en minutes (défaut : 60). Depuis le 2026-12-14 : 60, ou 30 pour la rencontre offerte ; les anciennes lignes peuvent avoir 30 à 60 |
 | `location` | String? | Lieu de la rencontre |
 | `status` | InterventionStatus | Statut de la rencontre |
-| `tasks` | String[] | Liste des activités prévues |
+| `tasks` | String[] | Atelier(s) de la rencontre. Depuis le 2026-12-14 : exactement 1, de `shared/ateliers.ts` ; les anciennes lignes peuvent en avoir plusieurs ou aucun |
 | `seniorRating` | Int? (1-5) | Note du Senior |
 | `seniorComment` | String? | Commentaire du Senior |
 | `juniorRating` | Int? (1-5) | Note du Jeune |
@@ -292,9 +292,9 @@ ajustements). Le solde d'un Senior est toujours dérivé de la somme des
 | `externalReference` | String? | Ajustement admin : référence chez Mollie (`tr_`/`re_`/`chb_`) ou du virement Qonto. Jamais renvoyé au senior |
 | `adminNote` | String? | Ajustement admin : raison saisie par l'admin (obligatoire). Jamais renvoyé au senior |
 
-> La première rencontre d'une relation (`PENDING_FIRST_MEETING`) est gratuite
-> par défaut et ne génère pas de CONSUMPTION, sauf si sa durée prévue dépasse
-> 30 minutes.
+> La première rencontre d'une relation (`PENDING_FIRST_MEETING`) est offerte
+> (30 minutes, 1 atelier) et ne génère pas de CONSUMPTION. Une première
+> rencontre d'1 h est un atelier comme un autre (1 crédit).
 
 ### `NpsResponse`
 Réponse au Net Promoter Score (« Recommanderiez-vous Lyannaj à votre entourage ? »).
