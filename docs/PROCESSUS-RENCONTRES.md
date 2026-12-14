@@ -85,6 +85,11 @@ jour exact importe peu) :
 3. Revenir sur *Heures (paie)* : l'encadré a disparu. Cliquer
    **« Télécharger le CSV »** et l'envoyer au gestionnaire de paie.
 
+Le fichier contient d'abord un **récapitulatif** (une ligne par jeune : total
+des heures et nombre de rencontres, puis le total général), ensuite le
+**détail** de chaque rencontre (jeune, date, atelier, sénior, durée), qui sert
+de justificatif.
+
 Pourquoi l'encadré apparaît surtout le 1er et le 2 : une rencontre se clôture
 automatiquement 48 h après sa fin. Celles du 30 et du 31 ne le sont donc pas
 encore.
