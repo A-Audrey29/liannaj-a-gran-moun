@@ -62,10 +62,17 @@ test("l'admin télécharge le CSV des heures du mois précédent", async ({ page
   const senior = `${COMPTES.senior.firstName} ${COMPTES.senior.lastName}`;
   const [a, m] = MOIS.split("-");
 
+  const nomMois = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"][Number(m) - 1];
   expect(lignes).toEqual([
-    "Jeune;Date;Service;Sénior;Temps (h);Total des heures",
-    `${jeune};15/${m}/${a};Atelier de cuisine;${senior};"1,5";`,
-    `Total ${jeune};;;;;"1,5"`,
+    `Heures des jeunes – ${nomMois} ${a}`,
+    "",
+    "Jeune;Total des heures;Nombre de rencontres",
+    `${jeune};"1,5";1`,
+    `TOTAL;"1,5";1`,
+    "",
+    "Détail des rencontres",
+    "Jeune;Date;Service;Sénior;Temps (h)",
+    `${jeune};15/${m}/${a};Atelier de cuisine;${senior};"1,5"`,
   ]);
   expect(erreurs).toEqual([]);
 });

@@ -15,12 +15,19 @@ jeune, bouton « Télécharger le CSV ». Route `GET /api/admin/payroll-hours`,
 règles dans `shared/paie.ts`. Pas de migration : tout se calcule depuis
 `Intervention`.
 
-- **Colonnes du CSV** (demandées par Audrey) : Jeune ; Date ; Service ;
-  Sénior ; Temps (h) ; Total des heures. Une ligne par rencontre, puis une
-  ligne « Total <jeune> » qui seule remplit la dernière colonne (un total
-  répété sur chaque ligne serait additionné par erreur dans Excel). Heures en
-  décimales à la française (`1,5` = 1 h 30). Service = ateliers de la
-  rencontre (`tasks`), séparés par « / ».
+- **Format du CSV** (revu le 2026-12-14 après essai sur données fictives ;
+  on ne sait pas si la gestionnaire de paie lit ou importe le fichier) : deux
+  parties dans un même fichier, sous un titre « Heures des jeunes – <mois> ».
+  1. **Récapitulatif** : Jeune ; Total des heures ; Nombre de rencontres, une
+     ligne par jeune puis une ligne TOTAL. C'est ce que saisit la paie.
+  2. **Détail des rencontres** : Jeune ; Date ; Service ; Sénior ; Temps (h),
+     une ligne par rencontre, le justificatif.
+  Le nom est répété sur chaque ligne du détail : des cellules vides casseraient
+  le tri, le filtre et le tableau croisé d'Excel. Écartés : les lignes
+  « Total <jeune> » mêlées au détail (première version, gênent le filtre) et
+  le nom écrit une seule fois par bloc (plus lisible, mais inexploitable dans
+  Excel). Heures en décimales à la française (`1,5` = 1 h 30). Service =
+  ateliers de la rencontre (`tasks`), séparés par « / ».
 - **Comptée** = rencontre clôturée (`COMPLETED`, `COMPLETED_PENDING_FEEDBACK`).
   Annulée, refusée, jamais confirmée, ou déclarée « N'a pas eu lieu » par
   l'admin (elle repasse `CANCELLED`, crédit rendu) : jamais comptée. Le litige

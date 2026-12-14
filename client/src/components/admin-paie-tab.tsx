@@ -44,10 +44,22 @@ export default function PaieTab() {
   const totalMinutes = data?.juniors.reduce((sum, j) => sum + j.totalMinutes, 0) ?? 0;
 
   // Une ligne par rencontre, puis une ligne de total par jeune.
+  // Deux parties dans le même fichier (décision du 2026-12-14) :
+  //  1. récapitulatif, une ligne par jeune : ce que saisit la paie ;
+  //  2. détail des rencontres, justificatif. Le nom y est répété sur chaque
+  //     ligne pour que le tri et le filtre d'Excel fonctionnent.
   function exportCSV() {
     if (!data) return;
-    const header = ["Jeune", "Date", "Service", "Sénior", "Temps (h)", "Total des heures"];
-    const rows: string[][] = [];
+    const meetingCount = data.juniors.reduce((sum, j) => sum + j.meetings.length, 0);
+    const rows: string[][] = [
+      [],
+      ["Jeune", "Total des heures", "Nombre de rencontres"],
+      ...data.juniors.map((j) => [j.juniorName, formatHours(j.totalMinutes), String(j.meetings.length)]),
+      ["TOTAL", formatHours(totalMinutes), String(meetingCount)],
+      [],
+      ["Détail des rencontres"],
+      ["Jeune", "Date", "Service", "Sénior", "Temps (h)"],
+    ];
     for (const junior of data.juniors) {
       for (const m of junior.meetings) {
         rows.push([
@@ -56,12 +68,11 @@ export default function PaieTab() {
           m.tasks.join(" / "),
           m.seniorName,
           formatHours(m.durationMinutes),
-          "",
         ]);
       }
-      rows.push([`Total ${junior.juniorName}`, "", "", "", "", formatHours(junior.totalMinutes)]);
     }
-    downloadCsv(`heures_jeunes_${data.month}.csv`, buildCsv(header, rows));
+    const title = `Heures des jeunes – ${monthLabel(data.month)}`;
+    downloadCsv(`heures_jeunes_${data.month}.csv`, buildCsv([title], rows));
   }
 
   return (
