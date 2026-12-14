@@ -39,7 +39,7 @@ const MAIN_RULES: Rule[] = [
   },
   {
     title: "La première rencontre est offerte",
-    text: "Avec chaque nouveau jeune, votre toute première rencontre est offerte si elle dure 30 minutes ou moins. Plus longue, elle utilise un crédit, comme un autre atelier.",
+    text: "Avec chaque nouveau jeune, votre toute première rencontre est offerte : 30 minutes, avec un atelier. Si vous préférez un atelier d'une heure dès le début, il utilise un crédit, comme les autres.",
   },
 ];
 
@@ -125,7 +125,7 @@ export default function Forfaits() {
       {canBuy && (
         <>
           <p className="mb-2">Pour faire un atelier avec un jeune, vous utilisez des crédits.</p>
-          <p className="mb-6 font-semibold">1 crédit = 1 atelier.</p>
+          <p className="mb-6 font-semibold">1 crédit = 1 atelier = 1 heure.</p>
         </>
       )}
 
@@ -251,7 +251,7 @@ export default function Forfaits() {
           <ul className="mb-10 list-disc space-y-2 pl-6" data-testid="list-confiance-achat">
             <li>Sans abonnement : vous achetez seulement ce dont vous avez besoin.</li>
             <li>Le prix de chaque forfait est affiché avant de payer.</li>
-            <li>La première rencontre avec chaque nouveau jeune est offerte (30 minutes ou moins).</li>
+            <li>La première rencontre avec chaque nouveau jeune est offerte (30 minutes).</li>
             <li>Un atelier annulé vous rend son crédit.</li>
             <li>
               {PLATFORM_NAME} est portée par l'association {ORGANIZATION_NAME} et financée par la CGRR Agirc-Arrco.

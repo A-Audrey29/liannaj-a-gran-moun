@@ -8,7 +8,7 @@ import {
 import type { User, Category, UserCategory, Relation, Intervention, AdminRecommendation, Notification, PaymentRecord, Favorite, Conversation, Message, PushSubscription, Report, TeacherStudent, TeacherComment, Availability, CreditLedger, NpsResponse } from "../generated/prisma/client.ts";
 import { Prisma } from "../generated/prisma/client.ts";
 import { COMPLETED_STATUSES } from "../shared/schema";
-import { FREE_FIRST_MEETING_MAX_MINUTES } from "../shared/credits";
+import { FREE_FIRST_MEETING_MAX_MINUTES, isValidWorkshopMinutes } from "../shared/credits";
 import { NPS_COOLDOWN_DAYS, NPS_SEGMENTS, type NpsSegment } from "../shared/nps";
 import { computeWithdrawal, isWithinWithdrawalPeriod, type WithdrawalComputation } from "../shared/withdrawal";
 import { effectiveWarnedAt, householdActivity, type HouseholdMember } from "../shared/inactivity";
@@ -244,7 +244,7 @@ export interface IStorage {
     data: { relationId: string; scheduledDate: Date; durationMinutes: number; location?: string; tasks?: string[] },
     checkConflict: (tx: Prisma.TransactionClient) => Promise<boolean>,
     seniorId: string
-  ): Promise<{ intervention: Intervention } | { conflict: true } | { locked: true } | { noCredits: true }>;
+  ): Promise<{ intervention: Intervention } | { conflict: true } | { locked: true } | { noCredits: true } | { invalidDuration: true }>;
   updateIntervention(id: string, data: Prisma.InterventionUpdateInput): Promise<Intervention>;
   recordFeedback(id: string, side: "senior" | "junior", rating: number, comment: string | null): Promise<Intervention | null>;
   /**
@@ -769,7 +769,7 @@ class DatabaseStorage implements IStorage {
     data: { relationId: string; scheduledDate: Date; durationMinutes: number; location?: string; tasks?: string[] },
     checkConflict: (tx: Prisma.TransactionClient) => Promise<boolean>,
     seniorId: string
-  ): Promise<{ intervention: Intervention } | { conflict: true } | { locked: true } | { noCredits: true }> {
+  ): Promise<{ intervention: Intervention } | { conflict: true } | { locked: true } | { noCredits: true } | { invalidDuration: true }> {
     const maxAttempts = 3;
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const result = await prisma.$transaction(async (tx) => {
@@ -792,6 +792,12 @@ class DatabaseStorage implements IStorage {
         // senior on different juniors cannot both use the last credit.
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`credits:${seniorId}`}))`;
         const free = await isFreeMeeting(tx, { relationId: data.relationId, durationMinutes: data.durationMinutes });
+        // 1 atelier = 1 h (shared/credits.ts) : 30 min seulement si c'est la
+        // rencontre offerte. Vérifié ici, dans la transaction, car « première
+        // rencontre » dépend de l'état de la relation à cet instant.
+        if (!isValidWorkshopMinutes(data.durationMinutes, free)) {
+          return { invalidDuration: true as const };
+        }
         if (!free && (await computeCredits(tx, seniorId)).available < 1) {
           return { noCredits: true as const };
         }

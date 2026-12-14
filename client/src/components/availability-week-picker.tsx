@@ -1,3 +1,4 @@
+import { WORKSHOP_MINUTES } from "@shared/credits";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -33,6 +34,8 @@ interface Props {
   interventions: Intervention[];
   /** null quand l'utilisateur ne peut pas proposer (lecture seule). */
   onPickSlot: ((slot: FreeSlot) => void) | null;
+  /** Durée de l'atelier à placer : 1 h, ou 30 min pour la rencontre offerte. */
+  minSlotMinutes?: number;
 }
 
 /**
@@ -41,7 +44,7 @@ interface Props {
  * Le serveur refuse les chevauchements ; sans cette soustraction l'UI
  * proposerait des créneaux voués au 400.
  */
-function subtractBusy(free: Interval[], busy: Interval[]): Interval[] {
+function subtractBusy(free: Interval[], busy: Interval[], minMinutes: number): Interval[] {
   let result = free;
   for (const b of busy) {
     const next: Interval[] = [];
@@ -55,11 +58,11 @@ function subtractBusy(free: Interval[], busy: Interval[]): Interval[] {
     }
     result = next;
   }
-  // Un résidu de moins de 30 min ne peut porter aucune rencontre (durée min).
-  return result.filter((s) => s.endAt.getTime() - s.startAt.getTime() >= 30 * 60_000);
+  // Un résidu plus court qu'un atelier ne peut porter aucune rencontre.
+  return result.filter((s) => s.endAt.getTime() - s.startAt.getTime() >= minMinutes * 60_000);
 }
 
-export default function AvailabilityWeekPicker({ juniorId, juniorName, juniorIsMinor, interventions, onPickSlot }: Props) {
+export default function AvailabilityWeekPicker({ juniorId, juniorName, juniorIsMinor, interventions, onPickSlot, minSlotMinutes = WORKSHOP_MINUTES }: Props) {
   const [weekStart, setWeekStart] = useState(() => startOfWeekISO(todayISO()));
   const [pickedSlot, setPickedSlot] = useState<FreeSlot | null>(null);
 
@@ -81,7 +84,7 @@ export default function AvailabilityWeekPicker({ juniorId, juniorName, juniorIsM
   const merged = mergeAvailabilities(availabilities || []);
   // Un mineur ne peut pas travailler le dimanche, les jours fériés ni hors 6 h-22 h :
   // on ne propose pas ces créneaux (le serveur les refuserait).
-  const freeSlots = subtractBusy(mineur ? zonesAutoriseesMineur(merged) : merged, busy).filter((s) => s.endAt.getTime() > Date.now());
+  const freeSlots = subtractBusy(mineur ? zonesAutoriseesMineur(merged) : merged, busy, minSlotMinutes).filter((s) => s.endAt.getTime() > Date.now());
 
   const slotsByDay = new Map<string, Interval[]>();
   for (const slot of freeSlots) {

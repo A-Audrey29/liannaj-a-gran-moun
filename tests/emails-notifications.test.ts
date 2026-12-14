@@ -16,7 +16,7 @@ vi.mock("../server/lib/email", () => ({
   sendEmail: vi.fn().mockResolvedValue(null),
 }));
 
-import { resetDatabase, createUser, loginAs, createRelation, crediterSenior } from "./helpers";
+import { resetDatabase, createUser, loginAs, createRelation, crediterSenior, ATELIER_TEST } from "./helpers";
 import { prisma } from "../server/prisma";
 import { sendEmail } from "../server/lib/email";
 
@@ -127,7 +127,7 @@ describe("Ateliers", () => {
 
     const res = await agent
       .post(`/api/relations/${relation.id}/interventions`)
-      .send({ scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [] });
+      .send({ scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
     expect(res.status).toBe(201);
 
     expect(await destinataires()).toEqual([aidant.email, junior.email].sort());
@@ -139,7 +139,7 @@ describe("Ateliers", () => {
 
     const res = await agent
       .post(`/api/relations/${relation.id}/interventions`)
-      .send({ scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [] });
+      .send({ scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
     expect(res.status).toBe(201);
 
     expect(await destinataires()).toEqual([aidant.email, junior.email, senior.email].sort());
@@ -151,7 +151,7 @@ describe("Ateliers", () => {
 
     const res = await agent
       .post("/api/referent/interventions")
-      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60 });
+      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
     expect(res.status).toBe(201);
 
     const emails = await emailsEnvoyes();

@@ -21,8 +21,9 @@ chaque rencontre et peut corriger.
 ## Le cycle d'une rencontre
 
 1. **Proposée** : le sénior ou son aidant (ou un admin pour la première
-   rencontre) demande un atelier d'1 h au plus. Pour plus de temps, il
-   enchaîne un autre atelier.
+   rencontre) demande **un atelier d'1 h** : 1 atelier = 1 crédit = 1 h =
+   1 service. Pour plus de temps, il enchaîne un autre atelier. Seule
+   exception : la première rencontre, offerte, dure 30 min.
 2. **Confirmée** : le jeune accepte, après un message qui l'avertit qu'il ne
    pourra plus annuler (il est payé pour ces heures). Le sénior et ses aidants
    sont prévenus.

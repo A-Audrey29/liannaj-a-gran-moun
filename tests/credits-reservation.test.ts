@@ -12,7 +12,7 @@
  * sequentiel ne prouverait rien sur les verrous.
  */
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
-import { resetDatabase, createUser, loginAs, createRelation, crediterSenior } from "./helpers";
+import { resetDatabase, createUser, loginAs, createRelation, crediterSenior, ATELIER_TEST } from "./helpers";
 import { prisma } from "../server/prisma";
 import { storage } from "../server/storage";
 
@@ -32,7 +32,7 @@ function rencontre(heureUtc: number, durationMinutes = 60) {
     scheduledDate: `2026-06-15T${String(heureUtc).padStart(2, "0")}:00:00Z`,
     durationMinutes,
     location: "Chez le senior",
-    tasks: ["Jardinage"],
+    tasks: [ATELIER_TEST],
   };
 }
 
@@ -110,20 +110,21 @@ describe("une seule rencontre gratuite par relation", () => {
     return { senior, junior, relation, adminAgent: await loginAs(admin) };
   }
 
-  it("la premiere rencontre de 30 min est gratuite, une seconde rencontre courte ne l'est pas", async () => {
+  it("la premiere rencontre de 30 min est gratuite, une seconde de 30 min est refusee (1 atelier = 1 h)", async () => {
     const { relation, adminAgent } = await relationEnAttente();
 
     const premiere = await adminAgent.post(`/api/relations/${relation.id}/interventions`).send(rencontre(10, 30));
     const seconde = await adminAgent.post(`/api/relations/${relation.id}/interventions`).send(rencontre(14, 30));
 
     expect(premiere.status).toBe(201);
-    expect(seconde.status).toBe(402);
+    expect(seconde.status).toBe(400);
+    expect(seconde.body.errors.durationMinutes).toBeDefined();
   });
 
-  it("une premiere rencontre de plus de 30 min demande un credit", async () => {
+  it("une premiere rencontre d'1 h demande un credit", async () => {
     const { relation, adminAgent } = await relationEnAttente();
 
-    const res = await adminAgent.post(`/api/relations/${relation.id}/interventions`).send(rencontre(10, 45));
+    const res = await adminAgent.post(`/api/relations/${relation.id}/interventions`).send(rencontre(10, 60));
 
     expect(res.status).toBe(402);
   });
@@ -251,12 +252,23 @@ describe("annulation de la rencontre gratuite", () => {
     const adminAgent = await loginAs(admin);
 
     const a = await adminAgent.post(`/api/relations/${relation.id}/interventions`).send(rencontre(10, 30));
-    const b = await adminAgent.post(`/api/relations/${relation.id}/interventions`).send(rencontre(14, 30));
-    expect((await prisma.intervention.findUniqueOrThrow({ where: { id: b.body.id } })).isFree).toBe(false);
+    // Rencontre courte payante posee en base : l'API refuse desormais une 2e
+    // rencontre de 30 min, mais l'historique d'avant le 2026-12-14 en contient.
+    const b = await prisma.intervention.create({
+      data: {
+        relationId: relation.id,
+        scheduledDate: new Date("2026-06-15T14:00:00Z"),
+        durationMinutes: 30,
+        status: "PROPOSED",
+        isFree: false,
+        tasks: [ATELIER_TEST],
+      },
+    });
+    expect((await prisma.intervention.findUniqueOrThrow({ where: { id: b.id } })).isFree).toBe(false);
 
     await adminAgent.patch(`/api/interventions/${a.body.id}/cancel`);
 
-    expect((await prisma.intervention.findUniqueOrThrow({ where: { id: b.body.id } })).isFree).toBe(true);
+    expect((await prisma.intervention.findUniqueOrThrow({ where: { id: b.id } })).isFree).toBe(true);
     const solde = await (await loginAs(senior)).get("/api/credits/balance");
     expect(solde.body).toEqual({ balance: 1, available: 1 });
   });
