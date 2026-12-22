@@ -770,14 +770,22 @@ export async function registerRoutes(
 
   /**
    * Sonde de santé pour l'hébergeur (Render : Health Check Path).
-   * Publique et sans effet de bord : c'est le seul endpoint qui doit répondre
-   * 200 sans authentification.
+   * Publique et sans effet de bord.
    *
-   * Vérifie aussi la base : un serveur qui répond mais dont la base est
-   * injoignable est en panne du point de vue de l'utilisateur, et doit être
-   * signalé comme tel plutôt que de recevoir du trafic.
+   * Ne touche PAS la base : Render appelle cette route toutes les quelques
+   * secondes. Une requête SQL ici empêchait Neon de se mettre en veille
+   * (compute allumé 24 h/24, quota gratuit épuisé, site coupé le 2026-12-20).
+   * Pour vérifier la base à la main : /api/health/db.
    */
-  app.get("/api/health", async (_req, res) => {
+  app.get("/api/health", (_req, res) => {
+    res.status(200).json({ status: "ok" });
+  });
+
+  /**
+   * Vérification manuelle de la base (diagnostic). Ne jamais la brancher sur
+   * une sonde automatique fréquente : elle réveille Neon à chaque appel.
+   */
+  app.get("/api/health/db", async (_req, res) => {
     try {
       await pool.query("SELECT 1");
       res.status(200).json({ status: "ok", database: "up" });
