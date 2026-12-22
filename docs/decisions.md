@@ -3,6 +3,47 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-12-14 — 1 atelier = 1 crédit = 1 h = 1 service, partout
+
+**Contexte.** Le code laissait une rencontre porter plusieurs services (boutons
+« Prestation » cumulables, liste sans limite côté serveur), durer 30 à 60 min
+(champ « durée » libre) ou n'en porter aucun. Une rencontre n'était donc pas
+toujours « un atelier », ce qui compliquait le suivi et l'export de paie (la
+durée d'une rencontre à 2 services était comptée pour chacun dans le récap).
+Audrey : « c'est plus simple pour le process et le suivi ».
+
+**Décision.** Une demande d'atelier = **1 service** de la liste officielle
+(`shared/ateliers.ts`, obligatoire) = **1 h exacte** (`WORKSHOP_MINUTES`) =
+**1 crédit**. Pour plus de temps, on enchaîne un autre atelier.
+
+- **Exception unique : la première rencontre offerte** (promesse affichée sur
+  l'accueil, `/forfaits` et les CGV) : 30 min, 1 service, pas de crédit,
+  une seule par relation. Une première rencontre d'1 h est un atelier comme un
+  autre (1 crédit). Choix d'Audrey ; écartés : première rencontre offerte
+  d'1 h (FEVES paierait 1 h au jeune au lieu de 30 min, textes publics à
+  réécrire) et suppression de l'offre.
+- **Serveur.** `insertInterventionSchema` et `referentInterventionSchema` :
+  `tasks` = exactement 1 élément de `ATELIERS`, `durationMinutes` = 30 ou 60.
+  Que 30 min soit bien la rencontre offerte se décide **dans la transaction de
+  création** (`createInterventionSafe`, `isValidWorkshopMinutes`) : « première
+  rencontre » dépend de l'état de la relation à cet instant. Les deux routes
+  (sénior/admin et aidant) passent par ce point unique.
+- **Formulaire** (`relation-detail.tsx`) : plus de champ « durée » ; un seul
+  atelier à choisir (toucher un autre remplace le choix), bouton désactivé
+  tant qu'aucun n'est choisi ; 1re rencontre : « Offerte, 30 min » ou
+  « Atelier d'1 h, 1 crédit ». La grille ne propose que les créneaux d'au
+  moins 1 h (30 min pour la rencontre offerte).
+- **Textes publics** : « 1 crédit = 1 atelier = 1 heure » (`/forfaits`, accueil,
+  CGV, procédure).
+- **Aucune migration, aucune donnée touchée.** Les anciennes rencontres (45 min,
+  plusieurs services, aucun service) restent telles quelles : l'export de paie
+  continue de les compter à leur durée réelle, la cellule « Service » joint
+  les services par « / ». Seules les nouvelles demandes suivent la règle.
+
+**Conséquence à connaître.** Un créneau de disponibilité de moins d'1 h n'est
+plus réservable (sauf 30 min pour la rencontre offerte) : il faut que les
+jeunes déclarent des créneaux d'au moins 1 h.
+
 ## 2026-12-09 — Export mensuel des heures des jeunes pour la paie
 
 **Contexte.** Les jeunes sont **salariés** de FEVES : chaque rencontre tenue

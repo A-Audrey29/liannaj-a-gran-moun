@@ -36,7 +36,7 @@ import {
 import { cancelInterventionSchema, declineInterventionSchema } from "../shared/schema";
 import { canHouseholdCancel, canJuniorDecline, HOUSEHOLD_CANCEL_DEADLINE_HOURS } from "../shared/meeting-check";
 import { accountDeletionRequestSchema, insertUserSchema, createRelationSchema, insertInterventionSchema, feedbackSchema, createPaymentSchema, checkoutSchema, changePasswordSchema, forgotPasswordSchema, resetPasswordSchema, verifyEmailSchema, createAdminSchema, insertReportSchema, createAvailabilitySchema, createRecurringAvailabilitiesSchema, extendAvailabilitiesSchema, createDateExceptionSchema, updateUserCategoriesSchema, meetingHistoryQuerySchema, npsSchema, npsQuerySchema, creditsQuerySchema, creditAdjustmentSchema, checkoutStatusQuerySchema, validateRegistrationSchema, refuseRegistrationSchema, withdrawalRequestSchema, createRecommendationSchema, COMPLETED_STATUSES } from "../shared/schema";
-import { creditOwnerId, creditAdjustmentReason } from "../shared/credits";
+import { creditOwnerId, creditAdjustmentReason, WORKSHOP_DURATION_MESSAGE } from "../shared/credits";
 import type { AdminCreditLedgerEntry, CreditBalanceResponse, CreditHistoryEntry, CreditPurchaser, CheckoutStatusResponse } from "../shared/credits";
 import type { MeetingHistoryEntry, MeetingHistoryResponse, MeetingHistorySummary, Role } from "../shared/schema";
 import { buildNpsReport, npsCategory } from "../shared/nps";
@@ -325,8 +325,9 @@ function scopeInterventionFeedback<T extends {
  * Récap : uniquement les rencontres réellement tenues. Une rencontre annulée ou
  * encore proposée ne représente aucune heure passée.
  *
- * Une rencontre portant plusieurs ateliers compte sa durée entière pour chacun :
- * la somme de byService peut donc dépasser totalMinutes (heures par service, pas
+ * Depuis le 2026-12-14 une rencontre porte un seul atelier, mais les anciennes
+ * peuvent en avoir plusieurs : elle compte alors sa durée entière pour chacun,
+ * et la somme de byService peut dépasser totalMinutes (heures par service, pas
  * une partition).
  */
 function buildMeetingSummary(entries: MeetingHistoryEntry[]): MeetingHistorySummary {
@@ -2027,6 +2028,9 @@ export async function registerRoutes(
         location: parsed.data.location,
         tasks: parsed.data.tasks,
       });
+      if ("invalidDuration" in result) {
+        return res.status(400).json({ message: WORKSHOP_DURATION_MESSAGE, errors: { durationMinutes: [WORKSHOP_DURATION_MESSAGE] } });
+      }
       if ("noCredits" in result) {
         return res.status(402).json({ message: NO_CREDITS_MESSAGE, code: "INSUFFICIENT_CREDITS" });
       }
@@ -3865,6 +3869,9 @@ export async function registerRoutes(
         location: parsed.data.location,
         tasks: parsed.data.tasks,
       });
+      if ("invalidDuration" in result) {
+        return res.status(400).json({ message: WORKSHOP_DURATION_MESSAGE, errors: { durationMinutes: [WORKSHOP_DURATION_MESSAGE] } });
+      }
       if ("noCredits" in result) {
         return res.status(402).json({ message: NO_CREDITS_MESSAGE, code: "INSUFFICIENT_CREDITS" });
       }

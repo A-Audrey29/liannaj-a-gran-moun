@@ -5,6 +5,7 @@
  * un agent supertest, ce qui reproduit fidelement le parcours d'un vrai
  * navigateur : cookie de session, passport, permissions.
  */
+import { ATELIERS } from "../shared/ateliers";
 import { createServer, type Server } from "http";
 import request from "supertest";
 import bcrypt from "bcryptjs";
@@ -161,3 +162,6 @@ export async function createInterventionWithFeedback(
     },
   });
 }
+
+/** Un atelier valide (liste officielle) pour les demandes de rencontre : 1 atelier par demande. */
+export const ATELIER_TEST = ATELIERS[0];

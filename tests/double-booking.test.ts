@@ -12,7 +12,7 @@
  * concurrentes : un test sequentiel ne prouverait rien.
  */
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
-import { resetDatabase, createUser, loginAs, createRelation, crediterSenior } from "./helpers";
+import { resetDatabase, createUser, loginAs, createRelation, crediterSenior, ATELIER_TEST } from "./helpers";
 import { prisma } from "../server/prisma";
 
 /** Creneau de test : 15 juin 2026, 14h00 UTC, 90 minutes. */
@@ -50,7 +50,7 @@ const corpsRencontre = {
   scheduledDate: CRENEAU.toISOString(),
   durationMinutes: DUREE,
   location: "Chez le senior",
-  tasks: ["Jardinage"],
+  tasks: [ATELIER_TEST],
 };
 
 beforeEach(async () => {

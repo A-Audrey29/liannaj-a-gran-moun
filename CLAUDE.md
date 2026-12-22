@@ -98,10 +98,15 @@ npm run db:push    # prisma db push — NE PAS utiliser sur la base Neon avec do
   `/api/referent/relations`, `/api/interventions/pending-feedback` et la
   réponse de `POST /api/interventions/:id/feedback` (les 3 dernières
   fuyaient, corrigé le 2026-10-12, tests dans `feedback-visibility.test.ts`).
-- **Durée d'un atelier** (2026-11-30) : 1 h au plus (`MAX_WORKSHOP_MINUTES`),
-  pour plus de temps on enchaîne une autre demande (« Demander un autre
-  atelier »), pas de panier. Les tests qui ont besoin de longues rencontres
-  les posent en base, pas via l'API.
+- **1 atelier = 1 crédit = 1 h = 1 service** (2026-12-14) : une demande porte
+  exactement 1 atelier de `shared/ateliers.ts` et dure `WORKSHOP_MINUTES` (1 h) ;
+  pour plus de temps on enchaîne une autre demande, pas de panier. Seule
+  exception : la 1re rencontre offerte (30 min, 1 service, une par relation),
+  vérifiée dans la transaction de création (`isValidWorkshopMinutes`). Ne
+  jamais rouvrir un champ « durée » ni plusieurs services dans le formulaire.
+  Les anciennes rencontres (45 min, plusieurs services) restent comptées telles
+  quelles. Les tests qui ont besoin de rencontres atypiques les posent en
+  base, pas via l'API ; `ATELIER_TEST` (tests/helpers.ts) = un atelier valide.
 - **Refus / annulation** (2026-11-30) : le jeune refuse seulement avant
   d'accepter (`/decline`, motif obligatoire, lu par l'admin et le professeur
   **uniquement**) ; accepté = engagé, seul l'admin annule. Sénior/aidant :

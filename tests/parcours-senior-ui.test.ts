@@ -6,7 +6,8 @@ import { describe, it, expect } from "vitest";
 import fs from "fs";
 import path from "path";
 import { insertInterventionSchema, referentInterventionSchema } from "../shared/schema";
-import { DEFAULT_WORKSHOP_MINUTES, FREE_FIRST_MEETING_MAX_MINUTES, defaultDurationMinutes } from "../shared/credits";
+import { WORKSHOP_MINUTES, FREE_FIRST_MEETING_MAX_MINUTES, workshopMinutes, isValidWorkshopMinutes } from "../shared/credits";
+import { ATELIERS } from "../shared/ateliers";
 import { spaceMenuLinks, homeTabsFor, PURCHASES_PATH } from "../client/src/lib/space-tabs";
 
 const read = (p: string) => fs.readFileSync(path.resolve(import.meta.dirname, "..", p), "utf8");
@@ -89,22 +90,22 @@ describe("espace senior : divers", () => {
 
 describe("atelier : durée par défaut et vocabulaire", () => {
   it("un atelier sans durée choisie dure 60 minutes (serveur, formulaire, base)", () => {
-    expect(DEFAULT_WORKSHOP_MINUTES).toBe(60);
-    const base = { relationId: "r1", scheduledDate: new Date(Date.now() + 86_400_000).toISOString() };
+    expect(WORKSHOP_MINUTES).toBe(60);
+    const base = { relationId: "r1", scheduledDate: new Date(Date.now() + 86_400_000).toISOString(), tasks: [ATELIERS[0]] };
     expect(insertInterventionSchema.parse(base).durationMinutes).toBe(60);
     expect(referentInterventionSchema.parse(base).durationMinutes).toBe(60);
     expect(read("prisma/schema.prisma")).toMatch(/durationMinutes Int\s+@default\(60\)/);
     expect(read("client/src/pages/relation-detail.tsx")).not.toMatch(/: 120\b/);
   });
 
-  it("le formulaire démarre à 60 min, 30 min pour la 1ère rencontre, sans dépasser le créneau", () => {
-    expect(defaultDurationMinutes(false)).toBe(60);
-    expect(defaultDurationMinutes(true)).toBe(FREE_FIRST_MEETING_MAX_MINUTES);
-    expect(defaultDurationMinutes(false, 240)).toBe(60);
-    expect(defaultDurationMinutes(false, 45)).toBe(45);
-    expect(defaultDurationMinutes(true, 45)).toBe(30);
-    expect(defaultDurationMinutes(false, 30)).toBe(30);
-    expect(defaultDurationMinutes(false, 9999)).toBe(60);
+  it("1 atelier = 1 h ; seule la rencontre offerte dure 30 min", () => {
+    expect(workshopMinutes(false)).toBe(60);
+    expect(workshopMinutes(true)).toBe(FREE_FIRST_MEETING_MAX_MINUTES);
+    expect(isValidWorkshopMinutes(60, false)).toBe(true);
+    expect(isValidWorkshopMinutes(60, true)).toBe(true);
+    expect(isValidWorkshopMinutes(30, true)).toBe(true);
+    expect(isValidWorkshopMinutes(30, false)).toBe(false);
+    for (const minutes of [0, 15, 45, 90, 120]) expect(isValidWorkshopMinutes(minutes, true), String(minutes)).toBe(false);
   });
 
   it("la migration de la durée par défaut colle au schéma Prisma et se défait", () => {

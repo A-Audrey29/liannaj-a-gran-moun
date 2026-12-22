@@ -12,7 +12,7 @@
  * fuseau.
  */
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
-import { resetDatabase, createUser, loginAs, createRelation } from "./helpers";
+import { resetDatabase, createUser, loginAs, createRelation, ATELIER_TEST } from "./helpers";
 import { prisma } from "../server/prisma";
 import { gpDateTimeToUtc, fmtTime } from "../shared/dates";
 
@@ -62,6 +62,7 @@ describe("1ère rencontre organisée par l'admin", () => {
     const res = await adminAgent.post(`/api/relations/${relation.id}/interventions`).send({
       scheduledDate: gpDateTimeToUtc("2026-06-15", 10, 0).toISOString(),
       durationMinutes: 30,
+      tasks: [ATELIER_TEST],
     });
 
     expect(res.status).toBe(201);
@@ -78,6 +79,7 @@ describe("1ère rencontre organisée par l'admin", () => {
     const res = await adminAgent.post(`/api/relations/${relation.id}/interventions`).send({
       scheduledDate: "2026-06-15T10:00",
       durationMinutes: 30,
+      tasks: [ATELIER_TEST],
     });
 
     expect(res.status).toBe(400);

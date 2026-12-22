@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { NPS_MIN_SCORE, NPS_MAX_SCORE } from "./nps";
-import { DEFAULT_WORKSHOP_MINUTES, MAX_WORKSHOP_MINUTES } from "./credits";
+import { WORKSHOP_MINUTES, FREE_FIRST_MEETING_MAX_MINUTES, WORKSHOP_DURATION_MESSAGE } from "./credits";
+import { ATELIERS } from "./ateliers";
 import { CANCEL_REASON_MAX } from "./meeting-check";
 
 /** Length caps of the profile fields (a 50 000-char first name was accepted before the 2026-12-01 audit). */
@@ -344,12 +345,28 @@ const isoDateTime = z
   )
   .refine((v) => !Number.isNaN(new Date(v).getTime()), "Date invalide");
 
+/**
+ * 1 atelier = 1 h = 1 service (décision du 2026-12-14). 30 min n'est accepté
+ * ici que pour la rencontre offerte : que ce soit bien la première de la
+ * relation est vérifié par le serveur dans la transaction de création.
+ */
+const workshopDurationSchema = z
+  .number()
+  .refine((v) => v === WORKSHOP_MINUTES || v === FREE_FIRST_MEETING_MAX_MINUTES, WORKSHOP_DURATION_MESSAGE)
+  .default(WORKSHOP_MINUTES);
+
+/** Exactement un atelier de la liste officielle (shared/ateliers.ts). */
+const workshopTasksSchema = z
+  .array(z.enum(ATELIERS), { required_error: "Choisissez un atelier" })
+  .min(1, "Choisissez un atelier")
+  .max(1, "Un seul atelier par demande");
+
 export const insertInterventionSchema = z.object({
   relationId: z.string().min(1),
   scheduledDate: isoDateTime,
-  durationMinutes: z.number().min(30).max(MAX_WORKSHOP_MINUTES, "Un atelier dure 1 h maximum").default(DEFAULT_WORKSHOP_MINUTES),
+  durationMinutes: workshopDurationSchema,
   location: z.string().optional(),
-  tasks: z.array(z.string()).default([]),
+  tasks: workshopTasksSchema,
 });
 
 /** Sénior, aidant ou admin qui annule : motif facultatif (lu par l'admin). */
@@ -617,9 +634,9 @@ export const createReferentSchema = z.object({
 export const referentInterventionSchema = z.object({
   relationId: z.string().min(1, "Relation requise"),
   scheduledDate: isoDateTime,
-  durationMinutes: z.number().min(30).max(MAX_WORKSHOP_MINUTES, "Un atelier dure 1 h maximum").default(DEFAULT_WORKSHOP_MINUTES),
+  durationMinutes: workshopDurationSchema,
   location: z.string().optional(),
-  tasks: z.array(z.string()).default([]),
+  tasks: workshopTasksSchema,
 });
 
 export const referentContactSchema = z.object({

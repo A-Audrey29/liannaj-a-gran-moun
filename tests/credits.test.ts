@@ -9,7 +9,7 @@
  * gratuite tant qu'elle ne depasse pas 30 minutes prevues.
  */
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
-import { resetDatabase, createUser, loginAs, createRelation, crediterSenior } from "./helpers";
+import { resetDatabase, createUser, loginAs, createRelation, crediterSenior, ATELIER_TEST } from "./helpers";
 import { prisma } from "../server/prisma";
 
 beforeEach(async () => {
@@ -43,7 +43,7 @@ describe("Blocage a la creation sans credit", () => {
       scheduledDate: "2026-06-15T14:00:00Z",
       durationMinutes: 60,
       location: "Chez le senior",
-      tasks: ["Jardinage"],
+      tasks: [ATELIER_TEST],
     });
 
     expect(res.status).toBe(402);
@@ -63,7 +63,7 @@ describe("Blocage a la creation sans credit", () => {
       scheduledDate: "2026-06-15T14:00:00Z",
       durationMinutes: 60,
       location: "Chez le senior",
-      tasks: ["Jardinage"],
+      tasks: [ATELIER_TEST],
     });
 
     expect(res.status).toBe(201);
@@ -82,7 +82,7 @@ describe("Blocage a la creation sans credit", () => {
       scheduledDate: "2026-06-15T14:00:00Z",
       durationMinutes: 60,
       location: "Chez le senior",
-      tasks: ["Jardinage"],
+      tasks: [ATELIER_TEST],
     });
 
     expect(res.status).toBe(402);
@@ -103,7 +103,7 @@ describe("Premiere rencontre gratuite", () => {
       scheduledDate: "2026-06-15T14:00:00Z",
       durationMinutes: 30,
       location: "Chez le senior",
-      tasks: ["Decouverte"],
+      tasks: [ATELIER_TEST],
     });
 
     expect(res.status).toBe(201);
@@ -122,7 +122,7 @@ describe("Premiere rencontre gratuite", () => {
       scheduledDate: "2026-06-15T14:00:00Z",
       durationMinutes: 60,
       location: "Chez le senior",
-      tasks: ["Decouverte"],
+      tasks: [ATELIER_TEST],
     });
 
     expect(res.status).toBe(402);
@@ -144,7 +144,7 @@ describe("Decompte a la completion", () => {
       scheduledDate: "2026-06-15T14:00:00Z",
       durationMinutes,
       location: "Chez le senior",
-      tasks: ["Jardinage"],
+      tasks: [ATELIER_TEST],
     });
     expect(creation.status).toBe(201);
     const interventionId = creation.body.id;
@@ -199,7 +199,7 @@ describe("Decompte a la completion", () => {
       scheduledDate: "2026-06-15T14:00:00Z",
       durationMinutes: 60,
       location: "Chez le senior",
-      tasks: ["Jardinage"],
+      tasks: [ATELIER_TEST],
     });
     expect(rencontre.status).toBe(201);
     await juniorAgent.patch(`/api/interventions/${rencontre.body.id}/confirm`);

@@ -9,7 +9,7 @@
  * jamais sur la relation d'un autre senior.
  */
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
-import { resetDatabase, createUser, loginAs, createRelation, crediterSenior } from "./helpers";
+import { resetDatabase, createUser, loginAs, createRelation, crediterSenior, ATELIER_TEST } from "./helpers";
 import { prisma } from "../server/prisma";
 
 beforeEach(async () => {
@@ -30,7 +30,7 @@ async function rencontreAttendantFeedback(status: string = "COMPLETED_PENDING_FE
       scheduledDate: new Date("2026-06-15T14:00:00Z"),
       durationMinutes: 60,
       status: status as any,
-      tasks: ["Jardinage"],
+      tasks: [ATELIER_TEST],
     },
   });
   return { senior, junior, relation, intervention };
@@ -209,7 +209,7 @@ describe("POST /api/referent/interventions — l'aidant demande un atelier", () 
 
     const res = await agent
       .post("/api/referent/interventions")
-      .send({ relationId: autre.relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60 });
+      .send({ relationId: autre.relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
 
     expect(res.status).toBe(403);
     expect(await prisma.intervention.count()).toBe(0);
@@ -222,7 +222,7 @@ describe("POST /api/referent/interventions — l'aidant demande un atelier", () 
 
     const res = await agent
       .post("/api/referent/interventions")
-      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60 });
+      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
 
     expect(res.status).toBe(403);
   });
@@ -236,7 +236,7 @@ describe("POST /api/referent/interventions — l'aidant demande un atelier", () 
 
       const res = await agent
         .post("/api/referent/interventions")
-        .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60 });
+        .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
 
       expect(res.status).toBe(400);
       expect(await prisma.intervention.count()).toBe(0);
@@ -249,7 +249,7 @@ describe("POST /api/referent/interventions — l'aidant demande un atelier", () 
 
     const res = await agent
       .post("/api/referent/interventions")
-      .send({ relationId: relation.id, scheduledDate: "2026-06-16T14:00:00Z", durationMinutes: 60 });
+      .send({ relationId: relation.id, scheduledDate: "2026-06-16T14:00:00Z", durationMinutes: 60, tasks: [ATELIER_TEST] });
 
     expect(res.status).toBe(400);
     expect(await prisma.intervention.count()).toBe(0);
@@ -262,7 +262,7 @@ describe("POST /api/referent/interventions — l'aidant demande un atelier", () 
 
     const res = await agent
       .post("/api/referent/interventions")
-      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60 });
+      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
 
     expect(res.status).toBe(402);
   });
@@ -274,7 +274,7 @@ describe("POST /api/referent/interventions — l'aidant demande un atelier", () 
     expect(
       (await agent
         .post("/api/referent/interventions")
-        .send({ relationId: "inexistante", scheduledDate: CRENEAU.toISOString(), durationMinutes: 60 })).status
+        .send({ relationId: "inexistante", scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] })).status
     ).toBe(404);
     expect((await agent.post("/api/referent/interventions").send({})).status).toBe(400);
   });
@@ -285,7 +285,7 @@ describe("POST /api/referent/interventions — l'aidant demande un atelier", () 
 
     const res = await agent
       .post("/api/referent/interventions")
-      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60 });
+      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
 
     expect(res.status).toBe(403);
   });
