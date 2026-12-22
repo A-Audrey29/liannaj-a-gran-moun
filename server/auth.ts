@@ -94,6 +94,11 @@ export function setupAuth(app: Express) {
         pool: pool as any,
         tableName: "session",
         createTableIfMissing: true,
+        // Purge des sessions expirées une fois par jour (défaut : 15 min).
+        // Chaque purge réveille Neon ; toutes les 15 min, la base ne dormait
+        // presque jamais. Une session expirée est de toute façon refusée à la
+        // lecture, la purge ne fait que libérer de la place.
+        pruneSessionInterval: 24 * 60 * 60,
       }),
       secret: sessionSecret,
       resave: false,

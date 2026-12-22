@@ -3,6 +3,41 @@
 Journal des choix d'architecture et de leurs raisons. Une entrée par décision,
 la plus récente en haut.
 
+## 2026-12-22 — Laisser Neon se mettre en veille, et ne jamais planter sur une tâche de fond
+
+**Panne.** Le 2026-12-20, le site est tombé : Neon (offre gratuite) avait
+épuisé son quota mensuel de calcul (100 CU-h). Au redémarrage, les rappels
+lancés par `server/index.ts` appelaient `pool.connect()` hors de tout
+`try/catch` : la promesse rejetée a arrêté Node (exit 1), en boucle, et
+Render a suspendu le service (`stuck_crashlooping`).
+
+**Pourquoi le quota était épuisé.** Neon facture le temps où la base est
+allumée et l'éteint après 5 min sans requête. Deux choses la gardaient
+éveillée en permanence, sans aucun utilisateur :
+- la sonde Render `/api/health` faisait un `SELECT 1` toutes les quelques
+  secondes ;
+- `connect-pg-simple` purgeait les sessions expirées toutes les 15 min
+  (valeur par défaut).
+
+**Décision.**
+- `/api/health` ne touche plus la base. La vérification de la base passe à
+  `/api/health/db`, à appeler à la main, jamais par une sonde fréquente.
+  Contrepartie assumée : si la base tombe, Render ne retire plus l'instance
+  du trafic ; les pages renvoient une erreur, ce qui revient au même pour
+  l'utilisateur avec une seule instance.
+- Purge des sessions une fois par jour (une session expirée est déjà refusée
+  à la lecture).
+- Toute tâche de fond passe par `scheduleJob` (`server/lib/schedule-job.ts`),
+  qui journalise l'erreur sans la propager.
+
+**Restant.** La clôture automatique tourne toutes les heures et réveille donc
+Neon environ 24 fois par jour (~5 min à chaque fois), ce qui reste bien en
+dessous du quota. Ne pas raccourcir cet intervalle sans recalculer.
+
+**Écarté.** Changer d'hébergeur de base : Neon est justement fait pour un site
+peu utilisé, le problème venait de notre code. Ouvrir un second compte
+gratuit : même quota, et contraire à l'esprit de l'offre.
+
 ## 2026-12-14 — 1 atelier = 1 crédit = 1 h = 1 service, partout
 
 **Contexte.** Le code laissait une rencontre porter plusieurs services (boutons

@@ -12,6 +12,7 @@ import { checkAndAutoCompleteMeetings } from "./lib/meeting-auto-complete";
 import { startInactivityScheduler } from "./lib/inactivity";
 import { startRetentionScheduler } from "./lib/retention";
 import { startDriveHealthScheduler } from "./lib/junior-documents";
+import { scheduleJob } from "./lib/schedule-job";
 
 const RAPPEL_FEEDBACK_INTERVALLE_MS = 6 * 60 * 60 * 1000;
 const RAPPEL_MEETING_CHECK_INTERVALLE_MS = 6 * 60 * 60 * 1000;
@@ -40,14 +41,10 @@ const CLOTURE_AUTO_INTERVALLE_MS = 60 * 60 * 1000;
     },
     () => {
       log(`serving on port ${env.PORT}`);
-      setInterval(checkAndSendFeedbackReminders, RAPPEL_FEEDBACK_INTERVALLE_MS);
-      checkAndSendFeedbackReminders();
-      setInterval(checkAndSendMeetingCheckReminders, RAPPEL_MEETING_CHECK_INTERVALLE_MS);
-      checkAndSendMeetingCheckReminders();
-      setInterval(() => checkAndSendAvailabilityReminders(), RAPPEL_DISPONIBILITES_INTERVALLE_MS);
-      checkAndSendAvailabilityReminders();
-      setInterval(() => checkAndAutoCompleteMeetings(), CLOTURE_AUTO_INTERVALLE_MS);
-      checkAndAutoCompleteMeetings();
+      scheduleJob("FEEDBACK", () => checkAndSendFeedbackReminders(), RAPPEL_FEEDBACK_INTERVALLE_MS);
+      scheduleJob("MEETING-CHECK", () => checkAndSendMeetingCheckReminders(), RAPPEL_MEETING_CHECK_INTERVALLE_MS);
+      scheduleJob("DISPONIBILITES", () => checkAndSendAvailabilityReminders(), RAPPEL_DISPONIBILITES_INTERVALLE_MS);
+      scheduleJob("CLOTURE-AUTO", () => checkAndAutoCompleteMeetings(), CLOTURE_AUTO_INTERVALLE_MS);
       startInactivityScheduler();
       startRetentionScheduler();
       startDriveHealthScheduler();
