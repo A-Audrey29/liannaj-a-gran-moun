@@ -4,7 +4,7 @@
  * semaine. Un jeune majeur n'est pas concerné.
  */
 import { describe, it, expect, beforeEach, afterAll } from "vitest";
-import { resetDatabase, createUser, loginAs, createRelation, crediterSenior } from "./helpers";
+import { resetDatabase, createUser, loginAs, createRelation, crediterSenior, ATELIER_TEST } from "./helpers";
 import { prisma } from "../server/prisma";
 import { estJourFerie, estMineur, zonesAutoriseesMineur } from "../shared/mineurs";
 import { anonymousAgent } from "./helpers";
@@ -72,7 +72,7 @@ const corps = (jour: string, heure: number, duree = 60) => ({
   scheduledDate: gp(jour, heure),
   durationMinutes: duree,
   location: "Chez le senior",
-  tasks: ["Jardinage"],
+  tasks: [ATELIER_TEST],
 });
 
 beforeEach(async () => {

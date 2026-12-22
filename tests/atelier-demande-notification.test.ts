@@ -9,7 +9,7 @@ vi.mock("../server/lib/email", () => ({
   sendEmail: vi.fn().mockResolvedValue(null),
 }));
 
-import { resetDatabase, createUser, loginAs, createRelation, crediterSenior } from "./helpers";
+import { resetDatabase, createUser, loginAs, createRelation, crediterSenior, ATELIER_TEST } from "./helpers";
 import { prisma } from "../server/prisma";
 import { sendEmail } from "../server/lib/email";
 
@@ -47,7 +47,7 @@ describe("demande d'atelier par un senior", () => {
 
     const res = await agent
       .post(`/api/relations/${relation.id}/interventions`)
-      .send({ scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: ["Jardinage"] });
+      .send({ scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
     expect(res.status).toBe(201);
 
     const notif = await prisma.notification.findFirstOrThrow({ where: { userId: junior.id } });
@@ -69,7 +69,7 @@ describe("demande d'atelier par un senior", () => {
 
     const res = await agent
       .post(`/api/relations/${relation.id}/interventions`)
-      .send({ scheduledDate: CRENEAU.toISOString() });
+      .send({ scheduledDate: CRENEAU.toISOString(), tasks: [ATELIER_TEST] });
     expect(res.status).toBe(201);
     expect(res.body.durationMinutes).toBe(60);
   });
@@ -83,7 +83,7 @@ describe("demande d'atelier par un aidant", () => {
 
     const res = await agent
       .post("/api/referent/interventions")
-      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60 });
+      .send({ relationId: relation.id, scheduledDate: CRENEAU.toISOString(), durationMinutes: 60, tasks: [ATELIER_TEST] });
     expect(res.status).toBe(201);
 
     const notif = await prisma.notification.findFirstOrThrow({ where: { userId: junior.id } });
